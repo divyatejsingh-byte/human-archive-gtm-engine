@@ -1,0 +1,58 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --paper: #faf8f4;
+  --sand: #efebe4;
+  --ink: #17140f;
+  --body: #3d3932;
+  --meta: #6f695f;
+  --hairline: #e4dfd7;
+  --cobalt: #1d3ce0;
+  --lavender: #e3d7ff;
+}
+
+html, body { height: 100%; }
+body {
+  background: var(--paper);
+  color: var(--body);
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  font-size: 15px;
+}
+
+/* Sortment headline style: Bricolage Grotesque, semi-bold, tight tracking. */
+h1, h2, h3, h4 { color: var(--ink); font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif; font-weight: 600; letter-spacing: -0.02em; }
+h1 { letter-spacing: -0.04em; }
+h4 { font-size: 0.95rem; }
+
+/* Small caps labels use Geist Mono, like sortment.ai's eyebrow text. */
+.eyebrow { font-family: var(--font-mono), ui-monospace, monospace; font-size: 11.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--meta); }
+thead th { font-family: var(--font-mono), ui-monospace, monospace; font-size: 11px !important; font-weight: 500; letter-spacing: 0.06em; color: var(--meta); }
+
+/* Buttons are pills, as on sortment.ai. Cards, tabs and chips that opt into other radii are untouched. */
+button.rounded-md, a.rounded-md { border-radius: 9999px; }
+
+input:focus, textarea:focus, select:focus {
+  outline: none;
+  border-color: var(--ink);
+  box-shadow: 0 0 0 3px var(--lavender);
+}
+input, select, textarea { border-color: #d6d0c5; background: #fff; }
+
+@layer components {
+  .btn-primary { @apply rounded-full bg-ink font-medium text-white transition-colors hover:bg-slate-700 disabled:opacity-50; }
+  .btn-secondary { @apply rounded-full border border-slate-300 bg-transparent font-medium text-ink transition-colors hover:bg-slate-100 disabled:opacity-50; }
+  .btn-hero { @apply rounded-full bg-ink font-medium text-white transition-colors hover:bg-slate-700; }
+  .card { @apply rounded-2xl border bg-white shadow-xs; }
+  .pill { @apply inline-block rounded-full border px-2.5 py-0.5 text-xs font-medium; }
+  .pill-ok { @apply border-emerald-200 bg-emerald-50 text-emerald-600; }
+  .pill-warn { @apply border-amber-200 bg-amber-50 text-amber-600; }
+  .pill-bad { @apply border-rose-200 bg-rose-50 text-rose-600; }
+  .pill-brand { @apply border-indigo-200 bg-indigo-50 text-indigo-700; }
+  .pill-neutral { @apply border-slate-200 bg-slate-100 text-slate-600; }
+}
+
+/* Soft lavender-to-peach frame, used around feature panels on sortment.ai. */
+.frame-glow { background: linear-gradient(135deg, #e3d7ff 0%, #f1dfe8 50%, #ffd8c2 100%); border-radius: 28px; padding: 10px; }

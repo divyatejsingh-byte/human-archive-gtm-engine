@@ -1,0 +1,287 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// Arrays/objects are stored as JSON strings so the same schema ports to Postgres easily.
+model Company {
+  id                 String     @id @default(cuid())
+  name               String
+  domain             String     @unique
+  vertical           String?
+  estimatedLocations Int?
+  headcountBand      String?
+  marketingTeamSize  String?
+  detectedTools      String     @default("[]")
+  newsHook           String?
+  icpScore           Int?
+  shortlistStatus    String? // shortlisted | rejected
+  rationale          String?
+  scoreBreakdown     String? // JSON: {metrics:[{id,name,points,max,reason}], disqualifiers:[{rule,reason}], threshold}
+  facts              String? // JSON: neutral extracted facts (stage 1), independent of the ICP rules
+  painSignals        String     @default("[]")
+  leadership         String     @default("[]") // JSON: [{name,title}]
+  sectorKey          String? // industry-search key (config/industry-map.ts) this lead was found under; null = normal lead
+  hqCountry          String? // "US", another country, or null when unknown
+  employeeCount      Int? // null = unknown
+  revenueUsdM        Float? // annual revenue in USD millions; null = unknown
+  revenueBasis       String? // stated | estimated | unknown
+  hasDataWarehouse   String? // yes | not_detected (highlight only; never an elimination criterion)
+  dataWarehouseNote  String? // evidence, e.g. "Snowflake, dbt (careers page)"
+  stage              String     @default("scraped") // funnel stage: scraped | qualified | contacted | converted
+  qualifiedAt        DateTime?
+  contactedAt        DateTime?
+  convertedAt        DateTime?
+  conversionNote     String?
+  estimatedDealValue Float?
+  source             String     @default("scraper") // scraper | custom_entry
+  customContext      String? // analyst-provided hooks (PE/roll-up details, warm intro...), merged into analysis + drafting
+  manuallyQualified  Boolean    @default(false) // fast-track: human vouched; skips scoring and the ICP gate for Hunter
+  pocName            String?
+  pocTitle           String?
+  pocEmail           String?
+  hunterEnrichedAt   DateTime? // set once Hunter has been called for this domain: never call again (credit dedupe)
+  rejected           Boolean    @default(false) // manual human rejection
+  analyzedAt         DateTime?
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+  snapshots          Snapshot[]
+  contacts           Contact[]
+  draft              Draft?
+}
+
+model Snapshot {
+  id            String   @id @default(cuid())
+  companyId     String
+  company       Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  url           String
+  kind          String // home | about | locations | careers | news
+  text          String
+  locationCount Int?
+  openRoles     Int?
+  tools         String   @default("[]")
+  scrapedAt     DateTime @default(now())
+}
+
+model Contact {
+  id                 String   @id @default(cuid())
+  companyId          String
+  company            Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name               String
+  role               String?
+  email              String
+  verificationStatus String // valid | accept_all | invalid | unknown
+  confidence         Int?
+  source             String // hunter | hunter-finder | mock
+  isPrimary          Boolean  @default(false)
+  createdAt          DateTime @default(now())
+
+  @@unique([companyId, email])
+}
+
+model Draft {
+  id            String    @id @default(cuid())
+  companyId     String    @unique
+  company       Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contactId     String? // recipient at draft time; /api/send falls back to the primary contact if re-enriched
+  subject       String
+  body          String
+  industryAngle String?
+  clientHook    String?
+  evidenceUrls  String    @default("[]")
+  source        String    @default("gemini") // gemini | mock
+  humanVerified Boolean   @default(false)
+  approvedAt    DateTime?
+  queued        Boolean   @default(false)
+  sentAt        DateTime?
+  competitorUsed String? // competitor whose Sortment wedge was woven into this draft (detected in the prospect's stack)
+  sendMode      String? // resend | dry_run
+  resendId      String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+// ---- Active ICP ruleset (editable in the UI). Falls back to config/icp-rules.ts ----
+model IcpConfig {
+  id                   String   @id @default(cuid())
+  name                 String   @default("Default ICP")
+  active               Boolean  @default(true)
+  targetVerticals      String // JSON [{key,label,industry_context_prompt}]
+  targetPocTitles      String // JSON string[]
+  qualificationMetrics String // JSON [{id,name,description,weight,evaluation_hint}] weights sum to 100
+  disqualifiers        String   @default("[]") // JSON string[]
+  passThreshold        Int      @default(70)
+  criteria             String   @default("{}") // JSON {min_revenue_usd_m, min_employees, country}
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+}
+
+// ---- Daily batch processing ----
+model BatchJob {
+  id         String    @id @default(cuid())
+  date       String    @unique // YYYY-MM-DD (UTC): one job per day, enforcing the daily cap
+  status     String    @default("running") // running | completed
+  dailyLimit Int       @default(100)
+  claimed    Int       @default(0)
+  processed  Int       @default(0)
+  failed     Int       @default(0)
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+  updatedAt  DateTime  @updatedAt
+
+  @@map("batch_jobs")
+}
+
+model ScrapeQueue {
+  id        String    @id @default(cuid())
+  domain    String    @unique // strict dedupe: a domain can be queued once, ever
+  status    String    @default("queued") // queued | scraping | parsed | enriched | ready_for_review | failed
+  jobId     String?
+  companyId String?
+  attempts  Int       @default(0)
+  lastError String?
+  notBefore DateTime? // retry backoff gate
+  claimedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@map("scrape_queue")
+}
+
+model CreditLog {
+  id        String   @id @default(cuid())
+  date      String // YYYY-MM-DD (UTC)
+  provider  String   @default("hunter")
+  kind      String // domain-search | email-finder | email-verifier
+  credits   Int // 0 for mock calls
+  mock      Boolean  @default(false)
+  domain    String?
+  createdAt DateTime @default(now())
+
+  @@index([date])
+  @@map("credit_log")
+}
+
+// ---- Competitor intelligence ----
+model Competitor {
+  id                 String               @id @default(cuid())
+  name               String
+  domain             String               @unique
+  category           String // enterprise_martech | warehouse_native | vertical_incumbent | smb_email_crm
+  isSeed             Boolean              @default(false)
+  seedNotes          String? // analyst's one-line brief (unverified hint for the analysis)
+  targetIcpSummary   String?
+  pricingModelSummary String?
+  scrapedCaseStudies String               @default("[]") // JSON [{client_name, vertical, claimed_outcome, source_url}]
+  strongPoints       String               @default("[]") // JSON string[]
+  weakPoints         String               @default("[]") // JSON string[]
+  reviewQuotes       String               @default("[]") // JSON [{quote, source, source_url, theme}]: verbatim, grounded in scraped snippets
+  sortmentWedge      String?
+  whitespaceScore    Int? // 0-100: how poorly this competitor serves lean 1-4 person teams at traditional US service enterprises
+  whitespaceRationale String?
+  analysisSource     String               @default("starter") // starter (unverified hypotheses) | mock (scraped, heuristic) | gemini
+  status             String               @default("idle") // idle | scraping | analyzed | failed
+  lastError          String?
+  pagesCount         Int                  @default(0)
+  reviewCount        Int                  @default(0)
+  lastAnalyzedAt     DateTime?
+  sectorsServed      String               @default("[]") // JSON string[] of 2-4 sector tags, e.g. ["Consumer Tech","AI Companies"]
+  nextSyncAt         DateTime? // last_analyzed_at + 5 days after a successful sync; now + 1 day after a failed one (retry gate)
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+  snapshots          CompetitorSnapshot[]
+
+  @@map("competitors")
+}
+
+model CompetitorSnapshot {
+  id           String     @id @default(cuid())
+  competitorId String
+  competitor   Competitor @relation(fields: [competitorId], references: [id], onDelete: Cascade)
+  url          String
+  kind         String // home | customers | pricing | integrations | review | community
+  text         String
+  themes       String     @default("[]") // pain-signal tags for review/community snippets
+  scrapedAt    DateTime   @default(now())
+
+  @@map("competitor_snapshots")
+}
+
+// Singleton row (id = "singleton"): Gemini's cross-competitor synthesis.
+model MarketWhitespace {
+  id                   String   @id @default("singleton")
+  underservedSegments  String   @default("[]") // JSON [{title, detail, evidence_competitors}]
+  unmetProductGaps     String   @default("[]")
+  pricingModelGaps     String   @default("[]")
+  recommendedGtmWedges String   @default("[]")
+  summary              String?
+  source               String   @default("starter") // starter | mock | gemini
+  synthesizedAt        DateTime @default(now())
+
+  @@map("market_whitespace")
+}
+
+// Progress of the latest background analysis run.
+model CompetitorRun {
+  id          String    @id @default(cuid())
+  status      String    @default("running") // running | completed | failed
+  total       Int
+  done        Int       @default(0)
+  currentName String?
+  errors      String    @default("[]")
+  startedAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  finishedAt  DateTime?
+
+  @@map("competitor_runs")
+}
+
+// Singleton row (id = "singleton"): competitor auto-sync settings.
+model CompetitorSettings {
+  id              String    @id @default("singleton")
+  autoSyncEnabled Boolean   @default(false) // manual by default; turn on in the Competitor Intel banner
+  lastFullSyncAt  DateTime? // when a sync/analysis run last finished
+  lastCheckAt     DateTime? // last time the scheduler looked for due competitors
+
+  @@map("competitor_settings")
+}
+
+// ---- On-demand industry searches ("Find companies in this industry") ----
+model SectorSearch {
+  id              String    @id @default(cuid())
+  nicheKey        String    @unique // one search page per industry; clicking the industry again opens it
+  label           String
+  status          String    @default("running") // running | done | failed
+  criteria        String // JSON {min_revenue_usd_m, min_employees, country}: the ICP used (current ICP with the industry swapped)
+  total           Int       @default(0) // candidates in the latest run
+  done            Int       @default(0)
+  found           Int       @default(0) // companies scraped and scored
+  skippedExisting Int       @default(0) // already known, never re-searched
+  failed          Int       @default(0)
+  currentDomain   String?
+  creditsUsed     Int       @default(0) // Serper credits spent by this search
+  error           String?
+  createdAt       DateTime  @default(now())
+  finishedAt      DateTime?
+  updatedAt       DateTime  @updatedAt
+  candidates      SectorCandidate[]
+
+  @@map("sector_searches")
+}
+
+model SectorCandidate {
+  id        String       @id @default(cuid())
+  searchId  String
+  search    SectorSearch @relation(fields: [searchId], references: [id], onDelete: Cascade)
+  domain    String       @unique // global: a domain is only ever searched once, in any industry
+  status    String       @default("pending") // pending | scraped | skipped_existing | failed
+  companyId String?
+  reason    String?
+  createdAt DateTime     @default(now())
+
+  @@map("sector_candidates")
+}

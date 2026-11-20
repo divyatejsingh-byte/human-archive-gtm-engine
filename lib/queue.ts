@@ -1,0 +1,159 @@
+import { db } from "./db";
+import { analyzeCompany } from "./analyze";
+import { creditsToday, serperToday, todayKey } from "./credits";
+import { draftEmail } from "./draft";
+import { enrichCompany } from "./hunter";
+import { getIcp } from "./icp";
+import { isValidDomain, normalizeDomain, randBetween, scrapeDomain, sleep } from "./scraper";
+
+const num = (k: string, d: number) => (Number(process.env[k]) > 0 ? Number(process.env[k]) : d);
+export const DAILY_LIMIT = () => num("BATCH_DAILY_LIMIT", 100);
+export const CONCURRENCY = () => num("BATCH_CONCURRENCY", 3);
+const DELAY: () => [number, number] = () => [num("BATCH_DELAY_MIN_MS", 2000), num("BATCH_DELAY_MAX_MS", 5000)];
+const MAX_ATTEMPTS = 3;
+
+/** Add domains to the queue. Strict dedupe: each domain is queued at most once, ever. */
+export async function enqueueDomains(input: string[]) {
+  const added: string[] = [];
+  const skipped: { domain: string; reason: string }[] = [];
+  const seen = new Set<string>();
+  for (const raw of input) {
+    const domain = normalizeDomain(raw);
+    if (!domain) continue;
+    if (!isValidDomain(domain)) { skipped.push({ domain: raw, reason: "invalid domain" }); continue; }
+    if (seen.has(domain)) { skipped.push({ domain, reason: "duplicate in request" }); continue; }
+    seen.add(domain);
+    if (await db.scrapeQueue.findUnique({ where: { domain } })) { skipped.push({ domain, reason: "already queued/processed" }); continue; }
+    const company = await db.company.findUnique({ where: { domain } });
+    if (company?.analyzedAt) { skipped.push({ domain, reason: "company already analyzed" }); continue; }
+    await db.scrapeQueue.create({ data: { domain, companyId: company?.id ?? null } });
+    added.push(domain);
+  }
+  return { added, skipped };
+}
+
+export async function queueStatus() {
+  const [groups, job, credits, serper] = await Promise.all([
+    db.scrapeQueue.groupBy({ by: ["status"], _count: { _all: true } }),
+    db.batchJob.findUnique({ where: { date: todayKey() } }),
+    creditsToday(),
+    serperToday(),
+  ]);
+  const counts: Record<string, number> = { queued: 0, scraping: 0, parsed: 0, enriched: 0, ready_for_review: 0, failed: 0 };
+  for (const g of groups) counts[g.status] = g._count._all;
+  return { date: todayKey(), dailyLimit: DAILY_LIMIT(), job, counts, hunter: credits, serper };
+}
+
+async function getJob() {
+  const date = todayKey();
+  return db.batchJob.upsert({ where: { date }, update: {}, create: { date, dailyLimit: DAILY_LIMIT() } });
+}
+
+let claimLock: Promise<unknown> = Promise.resolve();
+
+/** Atomically claim the next eligible queued item, honoring the daily cap. Serialized so 3 workers never double-claim. */
+function claimNext(jobId: string, limit: number, deadline: number) {
+  const run = async () => {
+    if (Date.now() > deadline) return null;
+    const now = new Date();
+    const eligible = { status: "queued", OR: [{ notBefore: null }, { notBefore: { lte: now } }] };
+    const claimedToday = await db.scrapeQueue.count({ where: { jobId } });
+    // Retried items already count toward today's cap; fresh items need headroom.
+    const next = await db.scrapeQueue.findFirst({
+      where: claimedToday >= limit ? { ...eligible, jobId } : eligible,
+      orderBy: { createdAt: "asc" },
+    });
+    if (!next) return null;
+    const won = await db.scrapeQueue.updateMany({
+      where: { id: next.id, status: "queued" },
+      data: { status: "scraping", jobId, claimedAt: now, attempts: { increment: 1 } },
+    });
+    return won.count ? { ...next, attempts: next.attempts + 1 } : null;
+  };
+  const p = claimLock.then(run, run);
+  claimLock = p.catch(() => null);
+  return p;
+}
+
+async function setStatus(id: string, status: string, extra: Record<string, unknown> = {}) {
+  await db.scrapeQueue.update({ where: { id }, data: { status, ...extra } });
+}
+
+/** scrape → parse → (icp >= threshold only) enrich → draft. Each stage skips work that's already done. */
+async function processItem(item: { id: string; domain: string; attempts: number }) {
+  try {
+    const scraped = await scrapeDomain(item.domain, { delayMs: DELAY() });
+    if (!scraped.ok || !scraped.companyId) throw new Error("Scrape produced no pages (site unreachable or blocked)");
+    const companyId = scraped.companyId;
+    await db.scrapeQueue.update({ where: { id: item.id }, data: { companyId } });
+
+    let company = await db.company.findUniqueOrThrow({ where: { id: companyId } });
+    if (!company.analyzedAt) {
+      await analyzeCompany(companyId);
+      company = await db.company.findUniqueOrThrow({ where: { id: companyId } });
+    }
+    await setStatus(item.id, "parsed", { lastError: null });
+
+    const icp = await getIcp();
+    if (company.shortlistStatus !== "shortlisted" || (!company.manuallyQualified && (company.icpScore ?? 0) < icp.pass_threshold)) return; // no Hunter credits
+
+    const enr = await enrichCompany(companyId); // no-ops if this domain was already enriched
+    const contacts = await db.contact.count({ where: { companyId } });
+    await setStatus(item.id, "enriched", { lastError: enr.notes.join("; ") || null });
+    if (!contacts) return;
+
+    if (!(await db.draft.findUnique({ where: { companyId } }))) await draftEmail(companyId);
+    await setStatus(item.id, "ready_for_review");
+  } catch (e) {
+    const msg = (e as Error).message;
+    if (item.attempts < MAX_ATTEMPTS) {
+      // transient: back off 5 min × attempt before it becomes claimable again
+      await setStatus(item.id, "queued", { lastError: msg, notBefore: new Date(Date.now() + 5 * 60_000 * item.attempts) });
+    } else {
+      await setStatus(item.id, "failed", { lastError: msg });
+    }
+  }
+}
+
+/**
+ * Process queued domains for up to `budgetMs`, `CONCURRENCY` at a time, never exceeding today's daily cap.
+ * Time-boxed and resumable: call it repeatedly (cron every few minutes) and it picks up where it left off.
+ */
+export async function runBatch(opts: { budgetMs?: number } = {}) {
+  const started = Date.now();
+  const deadline = started + (opts.budgetMs ?? num("BATCH_BUDGET_MS", 200_000));
+  const job = await getJob();
+  // Recover items stuck in "scraping" (crashed/timed-out invocation).
+  await db.scrapeQueue.updateMany({
+    where: { status: "scraping", claimedAt: { lt: new Date(Date.now() - 15 * 60_000) } },
+    data: { status: "queued" },
+  });
+
+  const worker = async (n: number) => {
+    await sleep(n * randBetween(300, 1200)); // stagger worker start
+    for (;;) {
+      const item = await claimNext(job.id, job.dailyLimit, deadline);
+      if (!item) return;
+      await processItem(item);
+    }
+  };
+  await Promise.all(Array.from({ length: CONCURRENCY() }, (_, i) => worker(i)));
+
+  const mine = await db.scrapeQueue.groupBy({ by: ["status"], where: { jobId: job.id }, _count: { _all: true } });
+  const c = (s: string[]) => mine.filter((m) => s.includes(m.status)).reduce((a, m) => a + m._count._all, 0);
+  const claimed = c(["queued", "scraping", "parsed", "enriched", "ready_for_review", "failed"]);
+  const waiting = await db.scrapeQueue.count({ where: { status: "queued" } });
+  const capReached = claimed >= job.dailyLimit;
+  const done = waiting === 0 || capReached;
+  const updated = await db.batchJob.update({
+    where: { id: job.id },
+    data: {
+      claimed,
+      processed: c(["parsed", "enriched", "ready_for_review"]),
+      failed: c(["failed"]),
+      status: done ? "completed" : "running",
+      finishedAt: done ? new Date() : null,
+    },
+  });
+  return { job: updated, queued: waiting, capReached, elapsedMs: Date.now() - started, timeBoxed: Date.now() >= deadline };
+}

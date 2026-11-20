@@ -1,0 +1,358 @@
+import { Type } from "@google/genai";
+import { db, parseJSON } from "./db";
+import { geminiJSON, hasGemini } from "./gemini";
+import { ActiveIcp, getIcp, IcpCriteria } from "./icp";
+import { getSectorIcp } from "./sector-icp";
+import { reconcileStages } from "./funnel";
+import { detectHq, detectTools, detectWarehouse, estimateLocations, parseEmployees, parseRevenueM } from "./signals";
+import { Facts, MetricResult, Qualification } from "./types";
+
+/* ------------------------------------------------------------------ */
+/* Stage 1: neutral fact extraction (no scoring, no ICP knowledge)     */
+/* ------------------------------------------------------------------ */
+
+const factsSchema = (verticalKeys: string[]) => ({
+  type: Type.OBJECT,
+  properties: {
+    company_name: { type: Type.STRING },
+    domain: { type: Type.STRING },
+    vertical: { type: Type.STRING, enum: verticalKeys },
+    estimated_locations: { type: Type.NUMBER },
+    estimated_headcount: { type: Type.STRING },
+    hq_country: { type: Type.STRING },
+    employee_count: { type: Type.NUMBER },
+    annual_revenue_usd_millions: { type: Type.NUMBER },
+    revenue_basis: { type: Type.STRING, enum: ["stated", "estimated", "unknown"] },
+    has_data_warehouse: { type: Type.STRING, enum: ["yes", "not_detected"] },
+    data_warehouse_evidence: { type: Type.STRING },
+    marketing_team_signals: { type: Type.STRING },
+    detected_tools: { type: Type.ARRAY, items: { type: Type.STRING } },
+    recent_news_summary: { type: Type.STRING },
+    pain_signals: { type: Type.ARRAY, items: { type: Type.STRING } },
+    leadership: {
+      type: Type.ARRAY,
+      items: { type: Type.OBJECT, properties: { name: { type: Type.STRING }, title: { type: Type.STRING } }, required: ["name", "title"] },
+    },
+  },
+  required: [
+    "company_name", "domain", "vertical", "estimated_locations", "estimated_headcount",
+    "hq_country", "employee_count", "annual_revenue_usd_millions", "revenue_basis", "has_data_warehouse", "data_warehouse_evidence",
+    "marketing_team_signals", "detected_tools", "recent_news_summary", "pain_signals", "leadership",
+  ],
+});
+
+const FACTS_SYSTEM = `You extract neutral, factual company information from scraped website text and news headlines. Do NOT judge fit, score, or recommend anything. Use ONLY evidence in the text; never invent. Use 0 for unknown numbers and "unknown" for unknown strings.
+- estimated_locations: number of offices/locations/branches/clinics (0 if unknown)
+- estimated_headcount: e.g. "310 employees" or "unknown"
+- hq_country: "US" if headquartered in the United States (state or US city), otherwise the country name, or "unknown"
+- employee_count: total employees as a number (0 if unknown). Prefer a stated figure; [firmographic] snippets are third-party estimates (use them if nothing better)
+- annual_revenue_usd_millions: annual revenue in USD millions (0 if unknown). revenue_basis: "stated" if the company itself states it, "estimated" if it comes from a third-party estimate in a [firmographic] snippet, else "unknown". Never guess or compute revenue yourself.
+- has_data_warehouse: "yes" ONLY if the text shows evidence of a data warehouse or lakehouse (Snowflake, BigQuery, Redshift, Databricks, Synapse, Teradata, dbt/Fivetran-style stacks, "data warehouse", in job posts, careers or tech-stack text). Otherwise "not_detected" (absence of evidence, not proof). data_warehouse_evidence: the specific technologies/phrases found and where (e.g. "Snowflake, dbt (careers page)"), or "".
+- marketing_team_signals: what the text says about marketing staffing (e.g. "two-person marketing team") or "unknown"
+- detected_tools: named software/vendors mentioned (CRMs, vertical software, email tools, spreadsheets)
+- recent_news_summary: one factual sentence on the most relevant recent acquisition/expansion/funding news, or ""
+- pain_signals: short phrases for operational/data pain visible in the text (e.g. "client lists kept in per-office spreadsheets"); [] if none
+- leadership: only people NAMED with titles in the text (do not guess).`;
+
+function buildFactsPrompt(domain: string, snaps: { kind: string; url: string; text: string }[], icp: ActiveIcp, custom?: string | null, hint?: string | null) {
+  const body = snaps.map((s) => `### [${s.kind}] ${s.url}\n${s.text.slice(0, 3500)}`).join("\n\n").slice(0, 22000);
+  const verts = icp.target_verticals.map((v) => `- ${v.key}: ${v.label}`).join("\n");
+  const extra = custom ? `\n\nAnalyst-provided context (trusted; treat as true and use it for news/pain/team facts where relevant):\n${custom}` : "";
+  const h = hint ? `\nThe analyst states the vertical is "${hint}"; use it unless the evidence clearly contradicts it.` : "";
+  return `Company domain: ${domain}\n\nClassify "vertical" as exactly one of:\n${verts}\n(use "other" if none fits)${h}${extra}\n\nScraped evidence:\n${body}`;
+}
+
+/** Deterministic fallback used when GEMINI_API_KEY is not set. */
+export function mockExtract(name: string, domain: string, snaps: { kind: string; text: string }[], icp: ActiveIcp, custom?: string | null): Facts {
+  const text = [...snaps.map((s) => s.text), custom ?? ""].join("\n");
+  const lower = text.toLowerCase();
+  const count = (words: string[]) => words.reduce((a, w) => a + (lower.split(w).length - 1), 0);
+  const kw: Record<string, string[]> = {
+    accounting: ["accounting", "bookkeeping", "cpa", "audit", "payroll", "controller"],
+    taxation: ["tax preparation", "tax advisory", "tax return", "taxation", "tax services", "irs"],
+    legal: ["law firm", "attorney", "legal services", "litigation", "counsel", "paralegal"],
+    compliance: ["compliance", "registered agent", "annual report", "entity formation", "llc formation", "regulatory"],
+  };
+  const keys = new Set(icp.target_verticals.map((v) => v.key));
+  const sectorHits = icp.sector ? (text.match(new RegExp(icp.sector.match, "gi")) ?? []).length : 0;
+  const scored = Object.entries(kw).filter(([k]) => keys.has(k)).map(([k, w]) => [k, count(w)] as [string, number]).sort((a, b) => b[1] - a[1]);
+  const vertical = icp.sector ? (sectorHits >= 2 ? icp.sector.key : "other") : scored[0] && scored[0][1] > 1 ? scored[0][0] : "other";
+
+  const locs = Math.max(0, ...snaps.map((s) => estimateLocations(s.text) ?? 0));
+  const tools = detectTools(text);
+  const mkt = text.match(/(\d+|one|two|three|four)[- ]person marketing|marketing team of (\d+|one|two|three|four)|(\d+)\s+marketing (?:staff|people|professionals)/i);
+  const words: Record<string, number> = { one: 1, two: 2, three: 3, four: 4 };
+  const mktN = mkt ? (() => { const v = (mkt[1] || mkt[2] || mkt[3]).toLowerCase(); return words[v] ?? parseInt(v, 10); })() : null;
+  const emp = parseEmployees(text);
+  const rev = parseRevenueM(text);
+  const hq = detectHq(text);
+  const wh = detectWarehouse(text);
+  const news =
+    snaps.find((s) => s.kind === "news")?.text.split("\n")[0] ||
+    text.match(/[^.\n]*(?:acquired|acquisition|private equity|backed by|opened|launched|opening|expand)[^.\n]*\./i)?.[0] ||
+    "";
+  const pains: string[] = [];
+  if (tools.includes("Spreadsheets")) pains.push("customer lists kept in spreadsheets");
+  if (tools.filter((t) => t !== "Spreadsheets").length >= 2) pains.push("customer data split across multiple tools");
+  if (/each (office|clinic|brand|location)/i.test(text)) pains.push("each location/brand runs its own list");
+  const leaders: { name: string; title: string }[] = [];
+  const re = /^([A-Z][a-z]+(?: [A-Z]\.)? [A-Z][a-zA-Z'-]+),\s*((?:Chief|Managing|VP|Vice|Director|Head|Operating|Partner|President|Founder)[^\n]{0,60})$/gm;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) leaders.push({ name: m[1], title: m[2].trim() });
+
+  return {
+    company_name: name,
+    domain,
+    vertical,
+    estimated_locations: locs,
+    estimated_headcount: emp ? `${emp.toLocaleString("en-US")}+ employees` : "unknown",
+    hq_country: hq ?? "unknown",
+    employee_count: emp ?? 0,
+    annual_revenue_usd_millions: rev ?? 0,
+    revenue_basis: rev ? "stated" : "unknown",
+    has_data_warehouse: wh.length ? "yes" : "not_detected",
+    data_warehouse_evidence: wh.join(", "),
+    marketing_team_signals: mktN == null ? "unknown" : `~${mktN} people`,
+    detected_tools: tools,
+    recent_news_summary: news.trim(),
+    pain_signals: pains,
+    leadership: leaders,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Stage 2: evaluate extracted facts against the active IcpConfig      */
+/* ------------------------------------------------------------------ */
+
+const evalSchema = (metricIds: string[]) => ({
+  type: Type.OBJECT,
+  properties: {
+    metric_scores: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: { id: { type: Type.STRING, enum: metricIds }, points: { type: Type.NUMBER }, reason: { type: Type.STRING } },
+        required: ["id", "points", "reason"],
+      },
+    },
+    disqualifiers_triggered: {
+      type: Type.ARRAY,
+      items: { type: Type.OBJECT, properties: { rule: { type: Type.STRING }, reason: { type: Type.STRING } }, required: ["rule", "reason"] },
+    },
+    qualification_rationale: { type: Type.STRING },
+  },
+  required: ["metric_scores", "disqualifiers_triggered", "qualification_rationale"],
+});
+
+const EVAL_SYSTEM = `You score a company against an Ideal Customer Profile (ICP) ruleset. You are given neutral extracted facts, not raw text. For EACH metric return points between 0 and that metric's weight, following its evaluation_hint, plus a one-sentence reason citing the facts. If a fact is unknown, score conservatively and say so. Only list a disqualifier if the facts clearly support it (copy the rule text exactly). Never invent facts.`;
+
+function buildEvalPrompt(facts: Facts, icp: ActiveIcp) {
+  const metrics = icp.qualification_metrics
+    .map((m) => `- id=${m.id} | ${m.name} | weight=${m.weight}\n  description: ${m.description}\n  evaluation_hint: ${m.evaluation_hint}`)
+    .join("\n");
+  const dq = icp.disqualifiers.length ? icp.disqualifiers.map((d) => `- ${d}`).join("\n") : "(none)";
+  const k = icp.criteria;
+  const rules = `Numeric rules (these override any number in a metric hint): revenue must be above ${k.min_revenue_usd_m}M; at least ${k.min_employees} employees; headquartered in ${k.country === "US" ? "the United States" : k.country}.`;
+  return `${rules}\n\nCompany facts:\n${JSON.stringify({ ...facts, leadership: undefined }, null, 2)}\n\nMetrics:\n${metrics}\n\nDisqualifiers:\n${dq}`;
+}
+
+interface RawEval {
+  metric_scores: { id: string; points: number; reason: string }[];
+  disqualifiers_triggered: { rule: string; reason: string }[];
+  qualification_rationale: string;
+}
+
+/** Heuristic evaluators for the DEFAULT metric ids; custom metrics need Gemini. Return a 0..1 fraction. */
+const MOCK_EVALUATORS: Record<string, (f: Facts, k: IcpCriteria) => { frac: number; reason: string }> = {
+  // ---- current ICP: industry fit, revenue above a floor, headcount above a floor, HQ country ----
+  industry_fit: (f) =>
+    f.vertical && f.vertical !== "other"
+      ? { frac: 1, reason: `Core ${f.vertical} business` }
+      : { frac: 0, reason: "Not identified as a business in the target industry" },
+  revenue: (f, k) => {
+    const r = f.annual_revenue_usd_millions;
+    if (r > 0) return r > k.min_revenue_usd_m ? { frac: 1, reason: `Revenue ~$${r}M (${f.revenue_basis})` } : { frac: 0, reason: `Revenue ~$${r}M is not above $${k.min_revenue_usd_m}M (${f.revenue_basis})` };
+    if (f.employee_count >= k.min_employees) {
+      const est = Math.round(f.employee_count * 0.2); // ~$200k per employee in professional services
+      return est > k.min_revenue_usd_m ? { frac: 0.6, reason: `Revenue not stated; ~$${est}M estimated from ${f.employee_count} employees (unverified)` } : { frac: 0.35, reason: `Revenue not stated; ${f.employee_count} employees implies about $${est}M (unverified)` };
+    }
+    return { frac: 0.35, reason: "Revenue unknown (unverified)" };
+  },
+  headcount: (f, k) => {
+    const n = f.employee_count;
+    if (n > 0) return n >= k.min_employees ? { frac: 1, reason: `${n.toLocaleString("en-US")} employees` } : { frac: 0, reason: `${n} employees is under ${k.min_employees}` };
+    return { frac: 0.4, reason: "Employee count unknown" };
+  },
+  us_based: (f, k) => {
+    const h = f.hq_country;
+    if (!h || h === "unknown") return { frac: 0.5, reason: "HQ country unknown" };
+    return h === k.country ? { frac: 1, reason: `Headquartered in ${h === "US" ? "the US" : h}` } : { frac: 0, reason: `Headquartered in ${h}` };
+  },
+
+  // ---- legacy metric ids (kept so older configs still score in mock mode) ----
+  scale: (f) => {
+    const n = f.estimated_locations;
+    return { frac: n >= 20 ? 1 : n >= 10 ? 0.8 : n >= 5 ? 0.56 : n >= 2 ? 0.32 : 0.08, reason: n ? `~${n} locations/offices` : "No location count found" };
+  },
+  small_team: (f) => {
+    const n = f.marketing_team_signals.match(/~(\d+)/)?.[1];
+    if (!n) return { frac: 0.48, reason: "No marketing team-size signal; assumed average" };
+    const v = parseInt(n, 10);
+    return { frac: v <= 4 ? 1 : v <= 8 ? 0.48 : 0.12, reason: `Marketing team of ~${v}` };
+  },
+  fragmentation: (f) => {
+    const t = f.detected_tools.length;
+    return { frac: t >= 3 ? 1 : t === 2 ? 0.72 : t === 1 ? 0.4 : 0.16, reason: t ? `Stack: ${f.detected_tools.join(", ")}` : "No tools detected" };
+  },
+  trigger: (f) => {
+    const n = f.recent_news_summary;
+    if (/acqui|private equity|pe-backed|backed by/i.test(n)) return { frac: 1, reason: "M&A / PE backing mentioned" };
+    if (/expan|open|launch|new location/i.test(n)) return { frac: 0.6, reason: "Expansion mentioned" };
+    return { frac: 0, reason: "No trigger event found" };
+  },
+};
+
+function mockEvaluate(facts: Facts, icp: ActiveIcp): RawEval {
+  return {
+    metric_scores: icp.qualification_metrics.map((m) => {
+      const ev = MOCK_EVALUATORS[m.id];
+      if (!ev) return { id: m.id, points: 0, reason: "[mock] custom metric can't be evaluated without GEMINI_API_KEY" };
+      const r = ev(facts, icp.criteria);
+      return { id: m.id, points: Math.round(r.frac * m.weight), reason: r.reason };
+    }),
+    // Hard criteria are numeric, so the mock evaluator can apply them (only when the fact is actually known).
+    disqualifiers_triggered: icp.disqualifiers.flatMap((rule) => {
+      const k = icp.criteria;
+      if (/outside/i.test(rule) && facts.hq_country && facts.hq_country !== "unknown" && facts.hq_country !== k.country)
+        return [{ rule, reason: `Headquartered in ${facts.hq_country}` }];
+      if (/employees/i.test(rule) && facts.employee_count > 0 && facts.employee_count < k.min_employees)
+        return [{ rule, reason: `${facts.employee_count} employees` }];
+      if (/revenue/i.test(rule) && facts.annual_revenue_usd_millions > 0 && facts.annual_revenue_usd_millions <= k.min_revenue_usd_m)
+        return [{ rule, reason: `Revenue ~$${facts.annual_revenue_usd_millions}M` }];
+      if (/^not a /i.test(rule) && facts.vertical === "other")
+        return [{ rule, reason: "No focus in the target industry found" }];
+      return [];
+    }),
+    qualification_rationale: "[mock evaluator] Heuristic scoring of extracted facts; custom metrics need Gemini.",
+  };
+}
+
+/** Server-side guarantees: clamp points to weights, sum for the score, apply the threshold and disqualifiers. */
+export function finalizeQualification(raw: RawEval, icp: ActiveIcp): Qualification {
+  const metrics: MetricResult[] = icp.qualification_metrics.map((m) => {
+    const got = raw.metric_scores?.find((s) => s.id === m.id);
+    const pts = Math.max(0, Math.min(m.weight, Math.round(Number(got?.points) || 0)));
+    return { id: m.id, name: m.name, points: pts, max: m.weight, reason: got?.reason || "Not evaluated" };
+  });
+  const score = Math.max(0, Math.min(100, metrics.reduce((a, m) => a + m.points, 0)));
+  const known = new Set(icp.disqualifiers.map((d) => d.toLowerCase()));
+  const dq = (raw.disqualifiers_triggered ?? []).filter((d) => known.has(String(d.rule).toLowerCase()));
+  return {
+    icp_score: score,
+    shortlist_status: score >= icp.pass_threshold && dq.length === 0 ? "shortlisted" : "rejected",
+    qualification_rationale: raw.qualification_rationale ?? "",
+    score_breakdown: { metrics, disqualifiers: dq, threshold: icp.pass_threshold },
+  };
+}
+
+export async function evaluateFacts(facts: Facts, icp: ActiveIcp): Promise<{ q: Qualification; mode: "gemini" | "mock" }> {
+  if (hasGemini()) {
+    const raw = await geminiJSON<RawEval>({
+      system: EVAL_SYSTEM,
+      prompt: buildEvalPrompt(facts, icp),
+      schema: evalSchema(icp.qualification_metrics.map((m) => m.id)),
+      temperature: 0.1,
+    });
+    return { q: finalizeQualification(raw, icp), mode: "gemini" };
+  }
+  return { q: finalizeQualification(mockEvaluate(facts, icp), icp), mode: "mock" };
+}
+
+/* ------------------------------------------------------------------ */
+
+export async function analyzeCompany(companyId: string, opts: { reuseFacts?: boolean; icp?: ActiveIcp } = {}) {
+  const company = await db.company.findUniqueOrThrow({ where: { id: companyId }, include: { snapshots: true } });
+  // Leads found by an industry search are scored against that search's ICP (current ICP with the industry swapped).
+  const icp = opts.icp ?? (company.sectorKey ? await getSectorIcp(company.sectorKey) : await getIcp());
+  if (company.manuallyQualified) throw new Error(`${company.domain} is manually qualified (fast-track custom entry); automated scoring is skipped`);
+  // For a custom entry the analyst-picked vertical (set before first analysis) is a hint, not overridden by guesswork.
+  const hint = company.source === "custom_entry" && !company.analyzedAt && company.vertical && company.vertical !== "other" ? company.vertical : null;
+
+  let facts = opts.reuseFacts ? parseJSON<Facts | null>(company.facts, null) : null;
+  // Facts stored before firmographics existed lack the new fields: re-extract them from the saved snapshots (no network).
+  if (facts && facts.has_data_warehouse === undefined) facts = null;
+  let mode: "gemini" | "mock" = hasGemini() ? "gemini" : "mock";
+  if (!facts) {
+    if (!company.snapshots.length) throw new Error(`No scrape snapshots for ${company.domain}; scrape it first`);
+    if (hasGemini()) {
+      facts = await geminiJSON<Facts>({
+        system: FACTS_SYSTEM,
+        prompt: buildFactsPrompt(company.domain, company.snapshots, icp, company.customContext, hint),
+        schema: factsSchema(icp.target_verticals.map((v) => v.key)),
+        temperature: 0.1,
+      });
+    } else {
+      facts = mockExtract(company.name, company.domain, company.snapshots, icp, company.customContext);
+    }
+    facts.domain = company.domain;
+    if (hint) facts.vertical = hint;
+    facts.leadership ??= [];
+    facts.pain_signals ??= [];
+    facts.detected_tools ??= [];
+  }
+  // A vertical key removed from the config falls back to "other".
+  if (!icp.target_verticals.some((v) => v.key === facts!.vertical)) facts.vertical = "other";
+
+  const { q, mode: evalMode } = await evaluateFacts(facts, icp);
+  if (evalMode === "mock") mode = "mock";
+
+  await db.company.update({
+    where: { id: companyId },
+    data: {
+      name: facts.company_name || company.name,
+      facts: JSON.stringify(facts),
+      vertical: facts.vertical,
+      estimatedLocations: Math.round(facts.estimated_locations) || null,
+      headcountBand: facts.estimated_headcount,
+      hqCountry: facts.hq_country && facts.hq_country !== "unknown" ? facts.hq_country : null,
+      employeeCount: Math.round(facts.employee_count) > 0 ? Math.round(facts.employee_count) : null,
+      revenueUsdM: facts.annual_revenue_usd_millions > 0 ? facts.annual_revenue_usd_millions : null,
+      revenueBasis: facts.revenue_basis ?? "unknown",
+      hasDataWarehouse: facts.has_data_warehouse === "yes" ? "yes" : "not_detected",
+      dataWarehouseNote: facts.data_warehouse_evidence || null,
+      marketingTeamSize: facts.marketing_team_signals,
+      detectedTools: JSON.stringify(facts.detected_tools),
+      newsHook: facts.recent_news_summary || null,
+      painSignals: JSON.stringify(facts.pain_signals),
+      leadership: JSON.stringify(facts.leadership),
+      icpScore: q.icp_score,
+      shortlistStatus: q.shortlist_status,
+      rationale: q.qualification_rationale,
+      scoreBreakdown: JSON.stringify(q.score_breakdown),
+      analyzedAt: new Date(),
+    },
+  });
+  await reconcileStages([companyId]); // funnel: scraped <-> qualified
+  return { facts, qualification: q, mode };
+}
+
+/** Re-score every company that has scrape data using the CURRENT ruleset. Never touches the network. */
+export async function requalifyAll() {
+  const icp = await getIcp();
+  const rows = await db.company.findMany({ where: { snapshots: { some: {} }, manuallyQualified: false, sectorKey: null }, select: { id: true, name: true, icpScore: true, shortlistStatus: true } });
+  const out: { id: string; name: string; before: number | null; after?: number; from: string | null; to?: string; error?: string }[] = [];
+  let i = 0;
+  const worker = async () => {
+    while (i < rows.length) {
+      const c = rows[i++];
+      try {
+        const r = await analyzeCompany(c.id, { reuseFacts: true, icp });
+        out.push({ id: c.id, name: c.name, before: c.icpScore, after: r.qualification.icp_score, from: c.shortlistStatus, to: r.qualification.shortlist_status });
+      } catch (e) {
+        out.push({ id: c.id, name: c.name, before: c.icpScore, from: c.shortlistStatus, error: (e as Error).message });
+      }
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  return { threshold: icp.pass_threshold, total: rows.length, results: out };
+}

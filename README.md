@@ -1,0 +1,149 @@
+# Sortment Outbound & Marketing Engine
+
+Next.js (App Router) + Prisma/SQLite + Gemini + Hunter.io + Resend, with a human-in-the-loop review workbench.
+
+## Run
+
+```bash
+npm install
+npx prisma generate && npx prisma db push   # or: npm run setup
+cp .env.example .env                        # add keys (all optional for a first run)
+npm run dev                                 # http://localhost:3000
+```
+
+Open the app → **Seed 5 sample companies** → **Run pipeline** → review leads on the right.
+
+## Modes (no keys needed to test)
+
+| Service | With key | Without key |
+|---|---|---|
+| Gemini | Structured-output analysis + drafting (`GEMINI_API_KEY`) | Heuristic mock analyzer/drafter |
+| Hunter | Live domain-search → email-finder → email-verifier (`HUNTER_API_KEY`) | Deterministic mock contacts; `HUNTER_TEST_MODE=true` uses `test-api-key`, falling back to mock if the call fails |
+| Resend | Real plain-text send (`RESEND_API_KEY`, `RESEND_FROM`) | **Dry run**: marks sent, emails nothing (UI says so) |
+
+Header chips show the active mode for each.
+
+## Modules
+
+| Module | Where |
+|---|---|
+| Scraper (Cheerio + Google News RSS; seed domains or vertical queries) | `lib/scraper.ts`, `scripts/scraper.ts`, `POST /api/scrape` |
+| Gemini parse / score / shortlist | `lib/analyze.ts`, `POST /api/analyze` |
+| Hunter discovery + verification | `lib/hunter.ts`, `POST /api/enrich-contacts` |
+| Email drafter (industry + client context) | `lib/draft.ts`, `POST /api/draft-email` (PATCH saves edits) |
+| HITL dashboard | `app/page.tsx` |
+| Send guard | `POST /api/send` |
+
+CLI: `npx tsx scripts/scraper.ts example.com` or `npx tsx scripts/scraper.ts --query "multi-location HVAC companies"`.
+
+## Safety guarantees
+
+- `/api/send` reads state from the DB (never the request body) and refuses unless `draft.humanVerified === true` and the recipient's `verification_status !== "invalid"`. Rejected and already-sent leads are also blocked.
+- Editing or regenerating a draft clears approval, so the exact text sent is the text a human approved.
+- `icp_score` is recomputed server-side as the sum of the configured metric scores (each clamped to its weight), and `shortlisted` requires `>= pass_threshold` (default 70) and no disqualifier.
+
+## Notes
+
+- Seed companies and their pages are fictional sample data.
+- Playwright is not used; the scraper uses `fetch` + Cheerio, so JS-rendered sites may return thin text.
+- To use Postgres/Supabase, change `provider` and `DATABASE_URL` in `prisma/schema.prisma` and `.env`.
+
+## Daily batches (100 companies/day)
+
+1. Queue domains: `POST /api/queue {"domains": ["a.com", "b.com"]}` (or the "Add domains to queue" button). Each domain can be queued once, ever; invalid and already-analyzed domains are skipped.
+2. Schedule `GET|POST /api/cron/daily-batch` (e.g. every 10 minutes). Each call is time-boxed (`BATCH_BUDGET_MS`) and resumable. It claims queued domains up to the remaining daily cap (`BATCH_DAILY_LIMIT`, one `batch_jobs` row per UTC day), 3 at a time, with 2-5 s random delays, rotating User-Agents, and exponential backoff on 429/503. Self-hosted alternative: `npm run worker`.
+3. Per domain: `queued → scraping → parsed → enriched → ready_for_review` (or `failed` after 3 attempts, with 5/10 min retry gates). Rejected leads stop at `parsed`.
+
+Credit protection (enforced server-side): domains are deduped before scraping and before Hunter (`hunterEnrichedAt`); Hunter is only called when `icp_score >= pass_threshold` and not disqualified; already-verified emails are reused; optional `HUNTER_DAILY_CREDIT_LIMIT`. The header counter shows live credits spent today (UTC). Contacts verified `invalid` or `unknown` are quarantined: "Approve & Send" is disabled and `/api/send` refuses them (only `valid`/`accept_all` can be sent).
+
+## Configurable ICP
+
+Verticals (with email context prompts), target POC titles, scoring metrics + weights (must total 100), disqualifiers and the pass threshold live in the `IcpConfig` table, seeded from `config/icp-rules.ts`. Edit them in the "ICP & Matrix Config" tab, then click "Re-Run Qualification on All Scraped Leads" (`POST /api/companies/requalify`) to re-score stored facts without re-scraping or calling Hunter. Analysis is two-stage: Gemini extracts neutral facts first (stored on the company), then scores them against the active rules.
+
+## Custom company entry
+
+"+ Add Company" (top nav) opens a modal with a single-company form and a CSV bulk tab. Fields: `company_name`*, `domain`* (normalized to the root domain; existing domains are flagged live and need an explicit "update existing" confirmation), `vertical` (from your ICP config, plus "Other / Custom"), `custom_context`, `poc_name`, `poc_title`, `poc_email`. Two modes:
+
+- **Full Pipeline**: queues the domain (run the batch to process it). Your context is merged with scraped evidence at analysis and drafting; the lead is scored normally, and Hunter + draft only run if it clears the ICP gate. A POC you entered is used instead of a blind domain-search.
+- **Fast-Track**: marks the lead qualified immediately (`source = custom_entry`, skips scraping and scoring, exempt from re-qualification), then runs Hunter: `email-verifier` if `poc_email` is given, `email-finder` (+ verify) if only `poc_name`, otherwise `domain-search` (+ verify), and drafts right away with your context as the primary hook. Quarantine rules still apply to the result.
+
+CSV columns: `company_name,domain,vertical,custom_context,poc_name,poc_title,poc_email` (vertical accepts a key or label; a template is downloadable in the modal). Bulk never overwrites existing domains. Limits: 500 rows (full), 25 rows (fast-track, since each row spends Hunter credits). API: `POST /api/companies/custom`, `POST /api/companies/custom/bulk`, `GET /api/companies/custom?domain=`. Records are tagged with a "Custom Entry" badge in the table and the inspector.
+
+## Funnel dashboard (default view)
+
+Every lead carries a `stage`: `scraped` → `qualified` → `contacted` → `converted`, with `qualifiedAt`, `contactedAt`, `convertedAt`, `conversionNote` and `estimatedDealValue`.
+
+- **scraped**: ingested by the scraper or CSV. **qualified**: passed the matrix, or added via Fast-Track. **contacted**: "Approve & Send" succeeded (automatic) or you used "Mark as Contacted" for a copy you sent yourself (requires a human-approved draft; the draft is then locked as sent so it can't also go out via Resend). **converted**: "Mark as Converted" (popover for note + optional deal value; "undo" available).
+- Stages are kept consistent server-side (`lib/funnel.ts`): a re-score that drops an un-contacted lead below the threshold returns it to `scraped`; contacted/converted leads are never demoted automatically.
+- KPI cards show **leads that reached the stage** (cumulative, so conversion rates are meaningful), the 7-day delta, and how many are currently in that stage. Clicking a card filters the table to leads currently in that exact stage. The dashboard refreshes every 10 s.
+- Charts: funnel, and breakdowns by vertical and source (Auto-Scraped vs Custom Entry). API: `GET /api/funnel`, `POST /api/leads/stage`.
+- Note: without `RESEND_API_KEY`, "Approve & Send" is a dry run but still advances the lead to `contacted`.
+
+## Competitor intelligence
+
+"Competitor Intelligence" tab: whitespace banner (4 blank spaces), Top 10 matrix, and a battlecard drawer per competitor. The 10 competitors are pre-seeded as **starter profiles** from your brief (labelled "starter · unverified"; case studies and review quotes start empty because they are never invented).
+
+- **Run Full Top 10 Analysis** / per-row **Re-Scrape** start a background run (sequential, 2-5 s randomized delays, progress bar) and then, for the full run, the cross-competitor whitespace synthesis. It needs a long-lived Node server (`next dev` / `next start`); on serverless use the CLI: `npx tsx scripts/competitor-scraper.ts --all` (or `braze.com ...`, or `--add "Name" domain category`). An interrupted run is detected and can be restarted.
+- **Crawl:** homepage, `/customers` or `/case-studies`, `/pricing`, `/integrations` (with per-vendor path hints), extracting positioning text, case-study links and logo names.
+- **Review mining (best effort):** with `SERPER_API_KEY` (Serper.dev) it pulls Google results for G2 / Capterra / Reddit review and complaint snippets; keyless it falls back to Hacker News comments plus Reddit/Bing RSS, which are frequently rate-limited or low quality (results are host-filtered and must mention the vendor). Snippets are tagged by pain theme (learning curve, implementation time, shelfware, overages, syncing, deliverability).
+- **Gemini analysis** (strict structured output) produces ICP/pricing summaries, case studies, strong/weak points, review quotes, the Sortment wedge and a whitespace score. Guards: quotes must appear verbatim in a scraped snippet, case-study URLs must belong to scraped pages or the vendor's domain. Without a Gemini key the scrape is still real, but only case-study links with metrics, verbatim review snippets and pricing mentions are extracted; text fields keep the starter profile.
+- **Drafter integration:** if a prospect's detected tools match a tracked competitor (HubSpot, Mailchimp, ServiceTitan, Salesforce, Clio...), that competitor's Sortment wedge is woven into the draft without naming or criticizing the competitor (names are scrubbed from the wedge), and the inspector shows "Competitive angle".
+
+## Serper.dev
+
+`SERPER_API_KEY` powers: competitor review mining (G2 / Capterra / Reddit snippets), vertical lead discovery (`/api/scrape` queries and `scripts/scraper.ts --query` now use Google web results instead of news-only), and company news (Google News). Without a key everything falls back to the keyless RSS paths. Each search is logged (provider `serper`) and the header shows "Serper today: N credits".
+
+## Landing page & brand theme
+
+The app opens on an **Overview** landing page (hero, live pipeline snapshot from `/api/funnel`, "How the engine works", and the five beachhead verticals with a "Filter Leads →" jump into the Review Workbench). Tabs: Overview, Funnel Dashboard, Review Workbench, Competitor Intel, ICP Config.
+
+Design tokens live in `tailwind.config.ts` (`brand`, `ink`, `body`, `meta`, `canvas`, hairline border, `shadow-xs`) and `app/globals.css` (CSS variables plus `.btn-primary`, `.btn-secondary`, `.btn-hero`, `.card`, `.pill-ok/-warn/-bad/-brand/-neutral`). Indigo `#4F46E5` is the action color; the indigo-to-violet gradient is reserved for the hero CTA; emerald, amber and rose are semantic (qualified/valid/converted, pending/accept-all, rejected/invalid).
+
+## Competitor auto-sync (5-day cycle) and sectors
+
+- **Rule:** a competitor is due if it was never analyzed or last analyzed >= 5 days ago; `next_sync_at = last_analyzed_at + 5 days`. A failed sync waits 24 hours before it is retried, so a blocked site isn't re-crawled on every page load.
+- **Three triggers:** (1) a server-boot scheduler (`instrumentation.ts` -> `lib/competitor-scheduler.ts`) checks shortly after boot and every 6 hours (disable with `COMPETITOR_SCHEDULER=off`); (2) `GET|POST /api/competitors/auto-sync` for Vercel Cron / external cron (time-boxed, resumable, `CRON_SECRET` bearer auth like the daily batch); (3) opening the Competitor Intel tab runs a non-blocking stale check. All respect the **Auto-Sync On/Off** toggle (default **off**: syncs are manual until you turn it on). The banner's **Sync Due Now** works even when it is off. CLI: `npx tsx scripts/competitor-scraper.ts --due`.
+- **What a sync does:** refreshes the website pages, searches for new reviews, and **appends** new review snippets and quotes without deleting earlier verified ones (quotes found in the latest cycle show a "New" badge), re-runs the Gemini analysis, then re-synthesizes market whitespace if anything changed.
+- **Sectors served:** each competitor carries 2-4 sector tags (starter tags are pre-filled; Gemini re-analysis replaces them with tags grounded in the competitor's homepage and case studies). They appear under each name / in a Sectors Served column (traditional-service sectors in indigo, the rest slate), in the battlecard, and drive the sector filter (All, Consumer Tech & AI, Traditional Services, Enterprise SaaS). Note: the Gemini prompt lives in `lib/competitors.ts`; starter tags in `config/competitors-seed.ts`.
+
+## Industry opportunity map (Competitor Intel, bottom of the tab)
+
+Shows where Sortment can enter with little competition: an opportunity matrix (Sortment fit vs competitor presence, with a shaded "entry zone"), a ranked list of 17 industries, a detail panel per industry (why, the stack Sortment sits on, which tracked competitors are there, "Filter leads in this industry"), and a competitor-by-industry coverage grid where empty columns are open ground.
+
+- **Competitor presence** is computed live from each competitor's `sectorsServed` tags (a competitor counts once per industry; its first two tags are "primary focus", later tags are side coverage), so it updates when a sync refreshes the tags.
+- **Sortment fit** is an analyst rubric (recurring volume, multi-location/multi-brand, lean marketing team, data fragmentation; each 0-5). These are hypotheses: edit the industries, keywords and scores in `config/industry-map.ts`.
+- **Opportunity** = fit x (1 - presence). Open >= 65, Contested 40-64, Crowded < 40.
+- "Open" only means none of the *tracked* competitors serve the industry; each industry also has its own untracked vertical-software vendors, so validate before committing.
+
+## Current ICP (scraping & qualification)
+
+A company, agency or startup in **taxation, compliance, legal or accounting**, with **more than $20M annual revenue**, **headquartered in the USA**, and **at least 50 employees**. A **data warehouse** is highlighted on every lead but is **never an elimination criterion and carries no score weight**.
+
+- **Where it lives:** `config/icp-rules.ts` (defaults) and the ICP Config tab (the database copy). Verticals: Accounting, Taxation, Legal, Compliance, Other. Metrics: industry fit 30, revenue 30, headcount 20, US-based 20. Disqualifiers: not tax/compliance/legal/accounting; HQ outside the US; *confirmed* under 50 employees; *confirmed* revenue under $20M. Pass threshold 70.
+- **Unknown is not a rejection.** If revenue or headcount can't be found, the lead gets partial credit and is flagged "unverified" instead of being disqualified. Only a *confirmed* miss disqualifies. Revenue can be a third-party estimate (marked as such).
+- **Extraction:** stage 1 now pulls HQ country, employee count, revenue (+ basis: stated / estimated / unknown) and data-warehouse evidence (Snowflake, BigQuery, Redshift, Databricks, Synapse, dbt/Fivetran, "data warehouse"...). With `SERPER_API_KEY`, the scraper also stores firmographic and warehouse-evidence search snippets (2 extra Serper searches per company), each with its own source URL. Without a key, only what the company's own pages state is used.
+- **Data warehouse labels:** "DW ✓" = evidence found (with the technologies named); "No DW" = no signal found. That is absence of evidence, not proof.
+- After changing the ICP, click "Re-Run Qualification on All Scraped Leads" in ICP Config. Leads stored before this change are re-extracted from their saved pages (no re-scraping).
+
+## Design system (matches sortment.ai)
+
+Tokens come from the live Sortment site: warm paper `#FAF8F4`, sand `#EFEBE4`, ink `#17140F`, text `#3D3932`/`#5F5A52`, hairline `#E4DFD7`, cobalt `#1D3CE0` as the only accent, and lavender/mint/butter/peach tints. Type: Bricolage Grotesque (headlines), Geist (text), Geist Mono (small caps labels), loaded with `next/font/google` (needs internet the first time; falls back to system fonts offline). Buttons are pills (ink-filled primary, outlined secondary), cards are rounded 16-28px, and active tabs use a lavender pill.
+
+In `tailwind.config.ts` the default `slate` and `indigo` scales are remapped to this palette, so existing classes pick it up. Shared styles (`.btn-primary`, `.btn-secondary`, `.card`, `.pill-*`, `.eyebrow`, `.frame-glow`) live in `app/globals.css`.
+
+Labels are plain language: Home, Pipeline, Review & Send, Competitors, Who We Target; stages Found / Good fit / Contacted / Won; email checks Verified / Likely OK / Bad address / Unconfirmed. System details (AI, contact lookup and email-sending modes, credits, queue) sit behind the "Status" menu, and a "Practice mode" notice shows whenever no email-sending key is set.
+
+## Visuals
+
+Charts and illustrations are hand-built SVG (no chart library), in `app/Visuals.tsx` and `app/FitBars.tsx`: the **Who fits** map (employees vs revenue with the target zone shaded; green ring = data warehouse), **Fit scores** bars with the passing line, a **Data warehouses** donut, a fit **gauge and checklist** per company, company **logos** (each company's own favicon, requested directly from its site with no referrer; a tinted initial is shown when none loads), and original illustrations on Home and in empty states.
+
+## Industry searches ("Find companies in this industry")
+
+On **Competitors → industry opportunity map**, pick an industry and click **Find companies in this industry**. Nothing runs until you click.
+
+- **ICP for the search:** the current ICP with only the industry swapped. Choose **Keep my ICP**, or **Edit the ICP** (revenue floor, employee floor, country) for that industry only. Defaults come from **Who We Target → Size and country rules**.
+- **What it does:** runs 3 web searches to discover companies (Serper), skips anything already known, then scrapes and scores each new company once (about 3 more searches each). Hunter is **not** called; contacts are looked up on demand.
+- **Never twice:** a company is skipped if it is in your pipeline, in the scan queue, or was found by any earlier industry search (`sector_candidates.domain` is unique). Failed or unreachable sites are also remembered so credits aren't spent retrying them.
+- **Results page:** each industry keeps its own page. Clicking an already-searched industry opens it directly with no new search. From there: **Find contacts** (per company, or all good fits; Hunter credits only for companies not looked up before), **Search for more companies** (new ones only), **Edit ICP for this industry** (re-scores saved pages, no scraping, no credits), and **Open email** to review and send.
+- **Credit safety:** industry leads are excluded from the global "Score, find contacts & write emails" button and from bulk contact lookups, and from the global re-score.
+- API: `GET/POST/PATCH /api/sectors`. Needs `SERPER_API_KEY`.
