@@ -224,7 +224,7 @@ export default function CompetitorTab({ setToast, onFilterVertical, onOpenSector
           <div className={`rounded-lg border p-3 text-sm ${running ? "border-blue-200 bg-indigo-50" : "border-amber-200 bg-amber-50"}`}>
             {running ? (
               <>
-                <div className="flex justify-between"><span><b>Analyzing:</b> {run.currentName ?? "starting…"}</span><span className="tabular-nums">{run.done}/{run.total}</span></div>
+                <div className="flex justify-between gap-3"><span className="min-w-0 break-words"><b>Analyzing:</b> {run.currentName ?? "starting…"}</span><span className="tabular-nums">{run.done}/{run.total}</span></div>
                 <div className="mt-2 h-1.5 rounded bg-blue-100"><div className="h-1.5 rounded bg-blue-600 transition-all" style={{ width: `${(run.done / Math.max(1, run.total)) * 100}%` }} /></div>
               </>
             ) : (

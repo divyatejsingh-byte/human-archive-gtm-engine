@@ -426,7 +426,7 @@ export default function Home() {
                       <div className="space-y-2">
                         {selected.scoreBreakdown.metrics.map((v) => (
                           <div key={v.id}>
-                            <div className="flex justify-between text-xs"><span>{v.name}</span><span className="font-medium">{v.points}/{v.max}</span></div>
+                            <div className="flex justify-between gap-3 text-xs"><span className="min-w-0 break-words">{v.name}</span><span className="shrink-0 font-medium">{v.points}/{v.max}</span></div>
                             <div className="h-1.5 rounded bg-slate-100"><div className="h-1.5 rounded bg-emerald-500" style={{ width: `${Math.min(100, v.max ? (v.points / v.max) * 100 : 0)}%` }} /></div>
                             <div className="mt-0.5 text-xs text-slate-500">{v.reason}</div>
                           </div>

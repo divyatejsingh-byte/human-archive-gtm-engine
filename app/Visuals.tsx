@@ -67,10 +67,11 @@ const ICONS: Record<State, { bg: string; fg: string; glyph: string }> = {
 function Row({ state, label, detail }: { state: State; label: string; detail: string }) {
   const i = ICONS[state];
   return (
-    <li className="flex items-center gap-3 py-1.5">
-      <span style={{ background: i.bg, color: i.fg }} className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold">{i.glyph}</span>
-      <span className="min-w-0 flex-1 text-[13px] font-medium text-ink">{label}</span>
-      <span className="text-right text-xs text-slate-600">{detail}</span>
+    // Label and detail each get a fixed share of the row and wrap inside it, so a long detail can never squeeze the label or overlap it.
+    <li className="flex items-start gap-3 py-2">
+      <span style={{ background: i.bg, color: i.fg }} className="mt-px flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold">{i.glyph}</span>
+      <span className="min-w-0 basis-[52%] text-[13px] font-medium leading-snug text-ink [overflow-wrap:break-word]">{label}</span>
+      <span className="min-w-0 flex-1 text-right text-xs leading-snug text-slate-600 [overflow-wrap:anywhere]">{detail}</span>
     </li>
   );
 }

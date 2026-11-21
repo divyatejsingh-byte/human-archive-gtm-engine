@@ -154,7 +154,7 @@ export default function OpportunityMap({ competitors, onFilterVertical, searches
           <div className="mt-3 space-y-1.5">
             {FIT_FACTORS.map((f, i) => (
               <div key={f.key} title={f.hint}>
-                <div className="flex justify-between text-[11px] text-slate-600"><span>{f.label}</span><span className="tabular-nums">{cur.fit[i]}/5</span></div>
+                <div className="flex justify-between gap-3 text-[11px] text-slate-600"><span className="min-w-0 break-words">{f.label}</span><span className="tabular-nums">{cur.fit[i]}/5</span></div>
                 <div className="h-1.5 rounded bg-slate-200"><div className="h-1.5 rounded bg-ink" style={{ width: `${(cur.fit[i] / 5) * 100}%` }} /></div>
               </div>
             ))}
