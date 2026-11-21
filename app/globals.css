@@ -56,3 +56,11 @@ input, select, textarea { border-color: #d6d0c5; background: #fff; }
 
 /* Soft lavender-to-peach frame, used around feature panels on sortment.ai. */
 .frame-glow { background: linear-gradient(135deg, #e3d7ff 0%, #f1dfe8 50%, #ffd8c2 100%); border-radius: 28px; padding: 10px; }
+
+/* Label/value lists: the value column may shrink and long values wrap instead of running off the card. */
+.facts-grid > dt { line-height: 1.5; }
+.facts-grid > dd { min-width: 0; overflow-wrap: anywhere; line-height: 1.5; }
+.facts-grid > dd .pill { max-width: 100%; vertical-align: top; }
+.pill { max-width: 100%; }
+/* Headings and body copy never push a card wider than its column. */
+h1, h2, h3, p { overflow-wrap: break-word; }

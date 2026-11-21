@@ -3,7 +3,7 @@ import { createContext, useContext } from "react";
 import { DEFAULT_CRITERIA, type IcpCriteria } from "../config/icp-rules";
 
 /** The saved ICP as the pages see it. Loaded once by the page shell and refreshed after every save, so no screen holds its own copy of a number. */
-export interface IcpView { criteria: IcpCriteria; industries: { key: string; label: string; blurb?: string }[] }
+export interface IcpView { criteria: IcpCriteria; industries: { key: string; label: string; blurb?: string }[]; scoringCriteria?: number; threshold?: number }
 
 export const DEFAULT_VIEW: IcpView = {
   criteria: DEFAULT_CRITERIA,

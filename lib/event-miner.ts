@@ -70,7 +70,11 @@ export function rejectReason(e: RawEvent, a: GroundedAnswer, page: PageInfo | nu
   try { host = rootDomain(new URL(e.url).hostname); } catch { return "no web address"; }
   const cited = new Set(a.sources.map((s) => rootDomain(s.title)).filter(isValidDomain));
   if (!host || !cited.has(host)) return "web address is not a site Google cited";
-  if (isGenericEventUrl(e.url) && !dedicatedEventSite(e.url, e.title)) return "generic events page, not a specific event";
+  if (isGenericEventUrl(e.url)) {
+    if (!dedicatedEventSite(e.url, e.title)) return "generic events page, not a specific event";
+    // An organizer's root homepage is accepted only if it really gives this event's date or schedule (the pre-check passes a stub page).
+    if (page && page.text !== e.title && !pageShowsDate(page.text, e.start)) return "root page does not show the event date or schedule";
+  }
   if (!e.virtual && (!e.city || !e.state)) return "in-person event without a city and state";
   const start = parseDay(e.start);
   if (!start) return "no valid start date";
@@ -180,6 +184,24 @@ export function dedicatedEventSite(url: string, title: string): boolean {
   return [...titleSet(title)].some((w) => w.length >= 5 && label.includes(w));
 }
 
+const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+
+/**
+ * Does this page actually give the event's date or schedule? True when the start day appears as "Month D", "D Month", an ISO date or a
+ * numeric date, AND the page also shows the year or schedule words (agenda, schedule, program, register, exhibit).
+ */
+export function pageShowsDate(text: string, startISO: string): boolean {
+  const m = startISO.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return false;
+  const [year, mo, da] = [m[1], +m[2], +m[3]];
+  const full = MONTHS[mo - 1];
+  const mon = `(?:${full}|${full.slice(0, 3)}\\.?)`;
+  const day = `0?${da}(?:st|nd|rd|th)?`;
+  const t = text.toLowerCase();
+  const dateRe = new RegExp(`${mon}\\s+${day}\\b|\\b${day}\\s+(?:of\\s+)?${mon}\\b|${startISO}|\\b0?${mo}/0?${da}/(?:${year}|${year.slice(2)})\\b`);
+  return dateRe.test(t) && (t.includes(year) || /(agenda|schedule|program|register|registration|exhibit)/.test(t));
+}
+
 /** On a catalog page, the link that points at this event's own page (same site, specific path, words from the title). */
 export function deeperLink(html: string, baseUrl: string, title: string): string | null {
   const need = [...titleSet(title)];
@@ -231,6 +253,15 @@ export async function tidyEvents(): Promise<{ removed: number; merged: number }>
   for (const e of all) {
     const weak = (isGenericEventUrl(e.registrationUrl) && !dedicatedEventSite(e.registrationUrl, e.title)) || (!e.isVirtual && (!e.city || !e.state));
     if (weak && e.status === "discovered") { await db.industryEvent.delete({ where: { id: e.id } }); gone.add(e.id); removed++; }
+  }
+  // Untouched events whose link is a dedicated site's root page: keep only if that page really shows the date or schedule.
+  const roots = all.filter((e) => !gone.has(e.id) && e.status === "discovered" && isGenericEventUrl(e.registrationUrl)).slice(0, 8);
+  for (let i = 0; i < roots.length; i += 4) {
+    await Promise.all(roots.slice(i, i + 4).map(async (e) => {
+      const html = await fetchHtml(e.registrationUrl, { ms: 10000, retries: 0 });
+      if (!html) return; // cannot tell: keep it
+      if (!pageShowsDate(htmlToText(html).text, e.startDate.toISOString().slice(0, 10))) { await db.industryEvent.delete({ where: { id: e.id } }); gone.add(e.id); removed++; }
+    }));
   }
   const rest = all.filter((e) => !gone.has(e.id));
   for (let i = 0; i < rest.length; i++) {
@@ -311,7 +342,7 @@ async function syncIndustry(v: { key: string; label: string }, icp: Awaited<Retu
     }
     // Cheap checks first; only fetch the page when the event could still be kept.
     const pre = rejectReason(e, answer, { title: e.title, text: e.title }, now);
-    if (pre && pre !== "page does not mention the event") { drop(pre); continue; }
+    if (pre && pre !== "page does not mention the event" && pre !== "root page does not show the event date or schedule") { drop(pre); continue; }
     const html = await fetchHtml(e.url, { ms: 12000, retries: 1 });
     const page: PageInfo | null = html ? (() => { const t = htmlToText(html); return { title: t.title, text: t.text }; })() : null;
     const why = rejectReason(e, answer, page, now);

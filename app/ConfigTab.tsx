@@ -232,7 +232,7 @@ export default function ConfigTab({ onRequalified, onSaved, setToast }: { onRequ
               <div className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
                 {cfg.qualification_metrics.map((m, i) => (
                   <label key={i} className="flex items-center justify-between gap-3 text-sm text-slate-700">
-                    <span title={m.description}>{m.name || m.id}</span>
+                    <span className="min-w-0" title={m.description}>{m.name || m.id}</span>
                     <input type="number" min={0} max={100} value={m.weight} onChange={(e) => setMetric(i, { weight: Number(e.target.value) })} className={input + " w-20 text-right"} aria-label={`${m.name} weight`} />
                   </label>
                 ))}

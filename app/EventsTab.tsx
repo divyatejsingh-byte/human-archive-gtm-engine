@@ -66,7 +66,7 @@ function EventCard({ e, industries, onStatus, onSeed }: { e: Ev; industries: Dat
     <div className={`rounded-2xl border bg-white p-4 shadow-xs ${e.status === "dismissed" ? "opacity-60" : ""}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <a href={e.sourceUrl} target="_blank" rel="noreferrer" className="text-base font-semibold text-ink hover:underline">{e.title}</a>
+          <a href={e.sourceUrl} target="_blank" rel="noreferrer" className="break-words text-base font-semibold text-ink hover:underline">{e.title}</a>
           <div className="mt-0.5 text-sm text-slate-600">{fmtDate(e)} · {where(e)} · {e.organizer}</div>
         </div>
         <div className="flex items-center gap-1.5">

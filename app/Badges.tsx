@@ -2,12 +2,12 @@
 export function DwBadge({ has, note, long }: { has: string | null | undefined; note?: string | null; long?: boolean }) {
   if (has === "yes")
     return (
-      <span className="pill pill-ok whitespace-nowrap" title={`Data warehouse detected${note ? `: ${note}` : ""}`}>
+      <span className={`pill pill-ok ${long ? "!rounded-2xl whitespace-normal break-words" : "whitespace-nowrap"}`} title={`Data warehouse detected${note ? `: ${note}` : ""}`}>
         {long ? `Data warehouse${note ? ` · ${note}` : ""}` : "DW ✓"}
       </span>
     );
   return (
-    <span className="pill pill-neutral whitespace-nowrap" title="No data-warehouse signal found in the scraped pages or search snippets. Absence of evidence, not proof.">
+    <span className={`pill pill-neutral ${long ? "!rounded-2xl whitespace-normal" : "whitespace-nowrap"}`} title="No data-warehouse signal found in the scraped pages or search snippets. Absence of evidence, not proof.">
       {long ? "No data-warehouse signal" : "No DW"}
     </span>
   );

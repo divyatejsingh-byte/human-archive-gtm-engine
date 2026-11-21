@@ -95,6 +95,9 @@ export default function Home() {
   const [toast, setToast] = useState<{ msg: string; err?: boolean } | null>(null);
 
   const [me, setMe] = useState<string | null>(null);
+  async function signOut() {
+    try { await fetch("/api/auth/logout", { method: "POST" }); } finally { window.location.href = "/login"; }
+  }
   // The saved ICP, refreshed after every save, so no screen shows a stale number.
   const [icp, setIcp] = useState<IcpView>(DEFAULT_VIEW);
   const loadIcp = useCallback(async () => {
@@ -102,7 +105,7 @@ export default function Home() {
       const r = await fetch("/api/icp-config", { cache: "no-store" });
       if (!r.ok) return;
       const { config } = await r.json();
-      setIcp({ criteria: config.criteria, industries: (config.target_verticals as { key: string; label: string; industry_context_prompt?: string }[]).filter((v) => v.key !== "other").map((v) => ({ key: v.key, label: v.label, blurb: (v.industry_context_prompt ?? "").split(/(?<=[.!?])s/)[0] ?? "" })) });
+      setIcp({ criteria: config.criteria, scoringCriteria: (config.qualification_metrics as unknown[]).length, threshold: config.pass_threshold, industries: (config.target_verticals as { key: string; label: string; industry_context_prompt?: string }[]).filter((v) => v.key !== "other").map((v) => ({ key: v.key, label: v.label, blurb: (v.industry_context_prompt ?? "").split(/(?<=[.!?])s/)[0] ?? "" })) });
     } catch { /* keep the previous values */ }
   }, []);
   useEffect(() => { loadIcp(); }, [loadIcp]);
@@ -237,13 +240,16 @@ export default function Home() {
             <LogoMark size={26} />
             <Wordmark />
           </button>
-          <nav className="order-last flex w-full flex-nowrap items-center gap-1 overflow-x-auto md:order-none md:w-auto md:flex-1 md:overflow-visible" aria-label="Sections">
+          <nav className="order-last flex w-full min-w-0 flex-nowrap items-center gap-1 overflow-x-auto xl:order-none xl:w-auto xl:flex-1" aria-label="Sections">
             {TABS.map(([k, label]) => (
               <button key={k} onClick={() => setTab(k)} aria-current={tab === k || (k === "competitors" && tab === "sector") ? "page" : undefined}
                 className={`shrink-0 whitespace-nowrap rounded-full px-4 py-2 text-[15px] font-medium transition-colors ${tab === k || (k === "competitors" && tab === "sector") ? "bg-lavender text-ink" : "text-slate-600 hover:bg-sand hover:text-ink"}`}>{label}</button>
             ))}
           </nav>
-          <button onClick={() => setShowAdd(true)} className="btn-primary ml-auto px-5 py-2 text-[15px] md:ml-0">+ Add a company</button>
+          <div className="ml-auto flex shrink-0 items-center gap-2 xl:ml-0">
+            <button onClick={() => setShowAdd(true)} className="btn-primary px-5 py-2 text-[15px]">+ Add a company</button>
+            <button onClick={signOut} className="btn-secondary whitespace-nowrap px-4 py-2 text-[15px]" title={me ? `Signed in as ${me}` : "Sign out"}>Sign out</button>
+          </div>
         </div>
       </header>
 
@@ -262,13 +268,6 @@ export default function Home() {
             {status?.strict && <span className="pill pill-ok" title="Real-data mode is on. Made-up contacts, template emails, fake sends and sample companies are all switched off. Every number must be backed by a quoted source.">Real-data mode</span>}
             {status?.resend !== "live" && status && (
               <span className="pill pill-warn" title={status.strict ? "No Resend key is set, so 'Approve & send' is blocked." : "No email-sending key is set, so 'Approve & send' only records the send. Nothing is actually emailed."}>{status.strict ? "Sending is off: add a Resend key" : "Practice mode: emails are not really sent"}</span>
-            )}
-            {me && (
-              <button
-                onClick={async () => { await fetch("/api/auth/logout", { method: "POST" }); window.location.href = "/login"; }}
-                className="rounded-full border border-slate-300 px-3 py-1.5 text-sm font-medium text-ink hover:bg-slate-100"
-                title={`Signed in as ${me}`}
-              >Sign out</button>
             )}
             <details className="group relative">
               <summary className="cursor-pointer list-none rounded-full border border-slate-300 px-3 py-1.5 text-sm font-medium text-ink hover:bg-slate-100">Status<span className="text-slate-400 group-open:hidden">▾</span><span className="hidden text-slate-400 group-open:inline">▴</span></summary>
@@ -324,6 +323,7 @@ export default function Home() {
           onOpenDashboard={(stage) => { setStageFilter(stage ?? null); setTab("dashboard"); }}
           onAdd={() => setShowAdd(true)}
           onEditIcp={() => setTab("config")}
+          onNavigate={(t) => setTab(t)}
           onFilterVertical={(label, keys) => { setVerticalFilter({ label, keys }); setFilter("All"); setSelectedId(null); setTab("workbench"); }}
         />
       )}
@@ -451,7 +451,7 @@ export default function Home() {
 
                   <div className="rounded-2xl border bg-white shadow-xs p-3 text-sm">
                     <h3 className="mb-2 font-semibold">Company facts</h3>
-                    <dl className="grid grid-cols-[110px_1fr] gap-y-1 text-xs">
+                    <dl className="facts-grid grid grid-cols-[110px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-xs">
                       <dt className="text-slate-500">Data warehouse</dt>
                       <dd><DwBadge has={selected.hasDataWarehouse} note={selected.dataWarehouseNote} long /><span className="ml-1.5 text-slate-400">highlight only, not scored</span></dd>
                       <dt className="text-slate-500">HQ</dt>
@@ -513,7 +513,7 @@ export default function Home() {
                         <span className={words(body) >= 120 ? "text-rose-600" : "text-slate-500"}>{words(body)} words {words(body) >= 120 && "(over 120)"}</span>
                         {dirty && !sent && <button onClick={saveEdits} disabled={!!busy} className="text-cobalt underline">Save edits</button>}
                       </div>
-                      <dl className="grid grid-cols-[110px_1fr] gap-y-1 text-xs">
+                      <dl className="facts-grid grid grid-cols-[110px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-xs">
                         <dt className="text-slate-500">Industry angle</dt><dd>{selected.draft.industryAngle}</dd>
                         {selected.draft.competitorUsed && <><dt className="text-slate-500">Competitive angle</dt><dd>Sortment wedge vs. the prospect&apos;s {selected.draft.competitorUsed} (competitor not named in the email)</dd></>}
                         <dt className="text-slate-500">Client hook</dt><dd>{selected.draft.clientHook}</dd>

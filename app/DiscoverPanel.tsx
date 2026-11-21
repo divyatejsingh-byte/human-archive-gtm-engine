@@ -126,7 +126,7 @@ export default function DiscoverPanel({ onChanged, onOpen, setToast }: { onChang
                       <tr key={r.domain} className="border-t">
                         <td className="py-1.5 pr-3">
                           {r.company ? <button onClick={() => onOpen(r.company!.id)} className="text-left font-medium hover:underline">{r.company.name}</button> : <span className="font-medium">{r.domain}</span>}
-                          <div className="text-xs text-slate-400">{r.domain}{r.error && r.status !== "failed" ? "" : ""}</div>
+                          <div className="break-all text-xs text-slate-400">{r.domain}</div>
                         </td>
                         <td className="pr-3"><span className={`rounded-full border px-2 py-0.5 text-xs ${k.cls}`} title={r.error ?? ""}>{k.text}</span></td>
                         <td className="pr-3 text-xs text-slate-600">{r.company?.employees != null ? `${r.company.employees.toLocaleString("en-US")} staff` : "–"}{r.company?.revenueUsdM != null ? ` · $${Math.round(r.company.revenueUsdM)}M` : ""}</td>
