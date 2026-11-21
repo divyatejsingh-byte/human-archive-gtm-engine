@@ -1,7 +1,7 @@
 import { GoogleGenAI } from "@google/genai";
 
 export const hasGemini = () => !!process.env.GEMINI_API_KEY;
-export const GEMINI_MODEL = () => process.env.GEMINI_MODEL || "gemini-2.5-flash";
+export const GEMINI_MODEL = () => process.env.GEMINI_MODEL || "gemini-flash-latest";
 
 let client: GoogleGenAI | null = null;
 const ai = () => (client ??= new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY! }));
