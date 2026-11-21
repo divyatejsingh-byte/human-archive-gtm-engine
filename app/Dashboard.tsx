@@ -59,7 +59,8 @@ function Breakdown({ title, rows }: { title: string; rows: Funnel["byVertical"] 
   );
 }
 
-export default function Dashboard({ companies, funnel, stageFilter, setStageFilter, onOpen, onMark }: {
+export default function Dashboard({ companies, funnel, stageFilter, setStageFilter, onOpen, onMark, onEditIcp }: {
+  onEditIcp: () => void;
   companies: Company[];
   funnel: Funnel | null;
   stageFilter: string | null;
@@ -136,7 +137,7 @@ export default function Dashboard({ companies, funnel, stageFilter, setStageFilt
         {/* Who fits */}
         <div className="grid gap-4 lg:grid-cols-[1.7fr_1fr]">
           <div className="rounded-2xl border bg-white p-5 shadow-xs">
-            <h3 className="text-xl">Who fits</h3>
+            <div className="flex items-start justify-between gap-3"><h3 className="text-xl">Who fits</h3><button onClick={onEditIcp} className="btn-secondary shrink-0 px-3 py-1.5 text-xs">Edit ICP</button></div>
             <p className="mb-3 mt-1 text-[13px] text-slate-600">Each dot is a company, placed by headcount and revenue. Dots inside the shaded zone meet both size rules. Click a dot to open it.</p>
             <IcpMap companies={companies} onOpen={onOpen} />
           </div>

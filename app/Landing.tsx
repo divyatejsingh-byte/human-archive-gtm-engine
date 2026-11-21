@@ -19,12 +19,13 @@ const INDUSTRIES = [
 
 const CRITERIA = ["Tax, accounting, legal or compliance firm", "Based in the USA", "50 or more employees", "Over $20M in revenue"];
 
-export default function Landing({ funnel, companies, onOpenDashboard, onAdd, onFilterVertical }: {
+export default function Landing({ funnel, companies, onOpenDashboard, onAdd, onFilterVertical, onEditIcp }: {
   funnel: Funnel | null;
   companies: Company[];
   onOpenDashboard: (stage?: string) => void;
   onAdd: () => void;
   onFilterVertical: (label: string, keys: string[]) => void;
+  onEditIcp: () => void;
 }) {
   return (
     <div className="min-h-0 flex-1 overflow-auto">
@@ -42,6 +43,7 @@ export default function Landing({ funnel, companies, onOpenDashboard, onAdd, onF
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <button onClick={() => onOpenDashboard()} className="btn-hero px-7 py-3.5 text-base">Open the pipeline →</button>
             <button onClick={onAdd} className="btn-secondary px-6 py-3.5 text-base">+ Add a company</button>
+            <button onClick={onEditIcp} className="btn-secondary px-6 py-3.5 text-base" title="Change which companies count as a good fit: size, country, scoring points, job titles and industries">Edit who we target (ICP)</button>
           </div>
           </div>
           <div><FlowIllustration /></div>

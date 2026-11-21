@@ -309,6 +309,7 @@ export default function Home() {
           companies={companies}
           onOpenDashboard={(stage) => { setStageFilter(stage ?? null); setTab("dashboard"); }}
           onAdd={() => setShowAdd(true)}
+          onEditIcp={() => setTab("config")}
           onFilterVertical={(label, keys) => { setVerticalFilter({ label, keys }); setFilter("All"); setSelectedId(null); setTab("workbench"); }}
         />
       )}
@@ -322,7 +323,7 @@ export default function Home() {
         <CompetitorTab setToast={setToast} onOpenSector={async (key) => { if (!sectorMeta) { const r = await fetch("/api/sectors"); if (r.ok) { const d = await r.json(); setSectorMeta({ baseline: d.baseline, serper: d.serper, maxPerSearch: d.maxPerSearch }); } } setSectorKey(key); setTab("sector"); }} onFilterVertical={(label, keys) => { setVerticalFilter({ label, keys }); setFilter("All"); setSelectedId(null); setTab("workbench"); }} />
       )}
 
-      {tab === "dashboard" && <Dashboard companies={companies} funnel={funnel} stageFilter={stageFilter} setStageFilter={setStageFilter} onOpen={(id) => { setSelectedId(id); setFilter("All"); setVerticalFilter(null); setTab("workbench"); }} onMark={onMark} />}
+      {tab === "dashboard" && <Dashboard onEditIcp={() => setTab("config")} companies={companies} funnel={funnel} stageFilter={stageFilter} setStageFilter={setStageFilter} onOpen={(id) => { setSelectedId(id); setFilter("All"); setVerticalFilter(null); setTab("workbench"); }} onMark={onMark} />}
 
       <div className={`min-h-0 flex-1 ${tab === "workbench" ? "flex" : "hidden"}`}>
         {/* LEFT: pipeline */}
