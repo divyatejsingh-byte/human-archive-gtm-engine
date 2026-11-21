@@ -4,3 +4,7 @@ node_modules
 prisma/dev.db*
 *.tsbuildinfo
 next-env.d.ts
+vercel.env
+
+.vercel
+.env*
