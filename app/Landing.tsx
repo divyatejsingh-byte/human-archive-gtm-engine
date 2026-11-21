@@ -3,6 +3,7 @@
 import type { Company, Funnel } from "./page";
 import { STAGE_META } from "./Dashboard";
 import { FlowIllustration, StepArt } from "./Visuals";
+import { geoLabel, headcountText, revenueText, useIcp, type IcpView } from "./icp-context";
 
 const STEPS = [
   { n: "1", title: "Find and score", body: "We scan company websites and news, then score each firm on how well it matches who Sortment wants to reach.", tint: "bg-[#E3D7FF]" },
@@ -17,7 +18,13 @@ const INDUSTRIES = [
   { label: "Compliance", keys: ["compliance"], blurb: "Filing and regulatory services losing customers to abandoned sign-ups and missed renewals.", tint: "bg-[#FFD8C2]" },
 ];
 
-const CRITERIA = ["Tax, accounting, legal or compliance firm", "Based in the USA", "50 or more employees", "Over $20M in revenue"];
+/** The "what counts as a fit" pills, built from the saved ICP so they always match what the app really uses. */
+const criteriaList = (icp: IcpView) => [
+  `${icp.industries.map((i) => i.label).join(", ") || "Target"} firm`,
+  `Based in ${icp.criteria.target_geographies.map(geoLabel).join(" or ")}`,
+  headcountText(icp.criteria),
+  revenueText(icp.criteria),
+];
 
 export default function Landing({ funnel, companies, onOpenDashboard, onAdd, onFilterVertical, onEditIcp }: {
   funnel: Funnel | null;
@@ -27,6 +34,8 @@ export default function Landing({ funnel, companies, onOpenDashboard, onAdd, onF
   onFilterVertical: (label: string, keys: string[]) => void;
   onEditIcp: () => void;
 }) {
+  const icp = useIcp();
+  const CRITERIA = criteriaList(icp);
   return (
     <div className="min-h-0 flex-1 overflow-auto">
       <div className="mx-auto max-w-6xl px-6">

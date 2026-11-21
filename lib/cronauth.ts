@@ -12,6 +12,9 @@ const same = (a: string, b: string) => timingSafeEqual(createHash("sha256").upda
  *  null      : not allowed.
  */
 export async function authorizeCron(req: Request): Promise<"cron" | "session" | null> {
+  // A signed-in person is always a manual step (never chains), even where cron callers are allowed without a secret (local dev).
+  const email = await verifySession((await cookies()).get(COOKIE)?.value);
+  if (email) return "session";
   const secret = process.env.CRON_SECRET;
   if (secret) {
     if (same(req.headers.get("authorization") ?? "", `Bearer ${secret}`)) return "cron";
@@ -19,8 +22,7 @@ export async function authorizeCron(req: Request): Promise<"cron" | "session" | 
   } else if (process.env.NODE_ENV !== "production") {
     return "cron";
   }
-  const email = await verifySession((await cookies()).get(COOKIE)?.value);
-  return email ? "session" : null;
+  return null;
 }
 
 /** Fire the next chunk without waiting for it to finish (the target answers 202 right away and works in the background). */

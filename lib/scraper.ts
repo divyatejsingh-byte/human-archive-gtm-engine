@@ -3,6 +3,7 @@ import { db } from "./db";
 import { hasSerper, serperSearch } from "./serper";
 import { countOpenRoles, detectTools, estimateLocations } from "./signals";
 import { extractBrandName } from "./brand";
+import { getIcp } from "./icp";
 
 const USER_AGENTS = [
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
@@ -77,6 +78,11 @@ export function htmlToText(html: string): { text: string; title: string } {
     if (t.length > 2) parts.push(t);
   });
   return { text: parts.join("\n").slice(0, 12000), title };
+}
+
+/** A domain worth scanning as a prospect: a real company site, not news, a directory, government, a school or a nonprofit. */
+export function isCandidateDomain(d: string): boolean {
+  return isValidDomain(d) && !NEWS_HOST_BLOCKLIST.test(d) && !DIRECTORY_BLOCKLIST.test(d) && !/.(gov|edu|mil|org)$/i.test(d);
 }
 
 export interface NewsItem {
@@ -224,6 +230,7 @@ export async function scrapeDomain(rawDomain: string, opts: ScrapeOptions = {}):
   }
 
   const company = await db.company.upsert({ where: { domain }, update: {}, create: { name, domain } });
+  const watched = (await getIcp()).criteria.legacy_tools_watched; // the ICP's watched tools, read live on every scrape
   for (const s of snaps) {
     await db.snapshot.create({
       data: {
@@ -233,7 +240,7 @@ export async function scrapeDomain(rawDomain: string, opts: ScrapeOptions = {}):
         text: s.text,
         locationCount: estimateLocations(s.text),
         openRoles: s.kind === "careers" ? countOpenRoles(s.text) : null,
-        tools: JSON.stringify(detectTools(s.text)),
+        tools: JSON.stringify(detectTools(s.text, watched)),
       },
     });
   }

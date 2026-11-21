@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import ConfigTab from "./ConfigTab";
+import { DEFAULT_VIEW, IcpContext, inHeadcount, inRevenue, money, type IcpView } from "./icp-context";
 import AddCompanyModal from "./AddCompanyModal";
 import CompetitorTab from "./CompetitorTab";
 import SectorPage from "./SectorPage";
@@ -49,7 +50,7 @@ type Filter = "All" | "Good fit" | "Has contact" | "Needs review" | "Approved" |
 const FILTERS: Filter[] = ["All", "Good fit", "Has contact", "Needs review", "Approved", "Sent"];
 type Tab = "overview" | "dashboard" | "workbench" | "competitors" | "config" | "sector";
 const TABS: readonly (readonly [Tab, string])[] = [
-  ["overview", "Home"], ["dashboard", "Pipeline"], ["workbench", "Review & Send"], ["competitors", "Competitors"], ["config", "Who We Target"],
+  ["overview", "Home"], ["dashboard", "Pipeline"], ["workbench", "Review & Send"], ["competitors", "Competitors"], ["config", "ICP & Matrix Config"],
 ];
 const isQuarantined =(s?: string | null) => !s || s === "invalid" || s === "unknown";
 
@@ -93,6 +94,17 @@ export default function Home() {
   const [toast, setToast] = useState<{ msg: string; err?: boolean } | null>(null);
 
   const [me, setMe] = useState<string | null>(null);
+  // The saved ICP, refreshed after every save, so no screen shows a stale number.
+  const [icp, setIcp] = useState<IcpView>(DEFAULT_VIEW);
+  const loadIcp = useCallback(async () => {
+    try {
+      const r = await fetch("/api/icp-config", { cache: "no-store" });
+      if (!r.ok) return;
+      const { config } = await r.json();
+      setIcp({ criteria: config.criteria, industries: (config.target_verticals as { key: string; label: string }[]).filter((v) => v.key !== "other").map((v) => ({ key: v.key, label: v.label })) });
+    } catch { /* keep the previous values */ }
+  }, []);
+  useEffect(() => { loadIcp(); }, [loadIcp]);
   const [tab, setTab] = useState<Tab>("overview");
   const [sectorKey, setSectorKey] = useState<string | null>(null);
   const [sectorMeta, setSectorMeta] = useState<{ baseline: { min_revenue_usd_m: number; min_employees: number; country: string }; serper: boolean; maxPerSearch: number } | null>(null);
@@ -216,6 +228,7 @@ export default function Home() {
   const dirty = !!selected?.draft && (subject !== selected.draft.subject || body !== selected.draft.body);
 
   return (
+    <IcpContext.Provider value={icp}>
     <div className="flex h-screen flex-col">
       <header className="sticky top-0 z-30 border-b bg-canvas/95 backdrop-blur">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-5 py-3">
@@ -240,7 +253,7 @@ export default function Home() {
           </button>
           <button onClick={addToQueue} disabled={!!busy} className="btn-secondary px-4 py-2 text-sm">Add websites to scan</button>
           <button onClick={runBatch} disabled={!!busy} className="btn-secondary px-4 py-2 text-sm">{busy === "batch" ? "Scanning…" : "Scan queued websites"}</button>
-          <button onClick={stepBatch} disabled={!!busy} className="btn-secondary px-4 py-2 text-sm" title="Scans the next 2 waiting websites only, so it always finishes quickly. Press it again for the next 2.">{busy === "step" ? "Stepping…" : "Step batch manually"}</button>
+          <button onClick={stepBatch} disabled={!!busy} className="btn-secondary px-4 py-2 text-sm" title="Scans the next waiting website only, so it always finishes quickly. Press it again for the next one.">{busy === "step" ? "Stepping…" : "Step batch manually"}</button>
           {!status?.strict && <button onClick={seed} disabled={!!busy} className="btn-secondary px-4 py-2 text-sm">Load sample companies</button>}
           <a href="/api/export" className="btn-secondary px-4 py-2 text-sm">Download approved emails</a>
 
@@ -318,12 +331,12 @@ export default function Home() {
           onBack={() => setTab("competitors")} onChanged={load} setToast={setToast}
           onOpenCompany={(id) => { setVerticalFilter(null); setSelectedId(id); setFilter("All"); setTab("workbench"); }} />
       )}
-      {tab === "config" && <ConfigTab onRequalified={load} setToast={setToast} />}
+      {tab === "config" && <ConfigTab onRequalified={load} onSaved={loadIcp} setToast={setToast} />}
       {tab === "competitors" && (
         <CompetitorTab setToast={setToast} onOpenSector={async (key) => { if (!sectorMeta) { const r = await fetch("/api/sectors"); if (r.ok) { const d = await r.json(); setSectorMeta({ baseline: d.baseline, serper: d.serper, maxPerSearch: d.maxPerSearch }); } } setSectorKey(key); setTab("sector"); }} onFilterVertical={(label, keys) => { setVerticalFilter({ label, keys }); setFilter("All"); setSelectedId(null); setTab("workbench"); }} />
       )}
 
-      {tab === "dashboard" && <Dashboard onEditIcp={() => setTab("config")} companies={companies} funnel={funnel} stageFilter={stageFilter} setStageFilter={setStageFilter} onOpen={(id) => { setSelectedId(id); setFilter("All"); setVerticalFilter(null); setTab("workbench"); }} onMark={onMark} />}
+      {tab === "dashboard" && <Dashboard onChanged={load} setToast={setToast} onEditIcp={() => setTab("config")} companies={companies} funnel={funnel} stageFilter={stageFilter} setStageFilter={setStageFilter} onOpen={(id) => { setSelectedId(id); setFilter("All"); setVerticalFilter(null); setTab("workbench"); }} onMark={onMark} />}
 
       <div className={`min-h-0 flex-1 ${tab === "workbench" ? "flex" : "hidden"}`}>
         {/* LEFT: pipeline */}
@@ -442,11 +455,11 @@ export default function Home() {
                       <dt className="text-slate-500">HQ</dt>
                       <dd>{selected.hqCountry ? <span className={selected.hqCountry === "US" ? "text-emerald-600" : "font-medium text-rose-600"}>{selected.hqCountry === "US" ? "United States" : selected.hqCountry}</span> : "unknown"} {selected.grounded?.hq_country && <GroundedBadge g={selected.grounded.hq_country} />}</dd>
                       <dt className="text-slate-500">Employees</dt>
-                      <dd><span className={selected.employeeCount == null ? "" : selected.employeeCount >= 50 ? "text-emerald-600" : "font-medium text-rose-600"}>{selected.employeeCount?.toLocaleString("en-US") ?? "unknown"}</span>{selected.employeeCount != null && <span className="text-slate-400"> (ICP: 50+)</span>} {selected.grounded?.employee_count && <GroundedBadge g={selected.grounded.employee_count} />}</dd>
+                      <dd><span className={selected.employeeCount == null ? "" : inHeadcount(selected.employeeCount, icp.criteria) ? "text-emerald-600" : "font-medium text-rose-600"}>{selected.employeeCount?.toLocaleString("en-US") ?? "unknown"}</span>{selected.employeeCount != null && <span className="text-slate-400"> (ICP: {icp.criteria.max_employees > 0 ? `${icp.criteria.min_employees}-${icp.criteria.max_employees}` : `${icp.criteria.min_employees}+`})</span>} {selected.grounded?.employee_count && <GroundedBadge g={selected.grounded.employee_count} />}</dd>
                       <dt className="text-slate-500">Revenue</dt>
                       <dd>
-                        <span className={selected.revenueUsdM == null ? "" : selected.revenueUsdM > 20 ? "text-emerald-600" : "font-medium text-rose-600"}>{fmtRevenue(selected.revenueUsdM)}</span>
-                        <span className="text-slate-400">{selected.revenueUsdM == null ? " (not stated: unverified)" : selected.revenueBasis === "estimated" ? " (third-party estimate)" : " (stated)"} · ICP: over $20M</span> {selected.grounded?.revenue && <GroundedBadge g={selected.grounded.revenue} />}
+                        <span className={selected.revenueUsdM == null ? "" : inRevenue(selected.revenueUsdM, icp.criteria) ? "text-emerald-600" : "font-medium text-rose-600"}>{fmtRevenue(selected.revenueUsdM)}</span>
+                        <span className="text-slate-400">{selected.revenueUsdM == null ? " (not stated: unverified)" : selected.revenueBasis === "estimated" ? " (third-party estimate)" : " (stated)"} · ICP: {icp.criteria.max_revenue_usd_m > 0 ? `${money(icp.criteria.min_revenue_usd_m)} to ${money(icp.criteria.max_revenue_usd_m)}` : `over ${money(icp.criteria.min_revenue_usd_m)}`}</span> {selected.grounded?.revenue && <GroundedBadge g={selected.grounded.revenue} />}
                       </dd>
                       <dt className="text-slate-500">Locations</dt><dd>{selected.estimatedLocations ?? "unknown"}</dd>
                       <dt className="text-slate-500">Marketing team</dt><dd>{selected.marketingTeamSize ?? "unknown"}</dd>
@@ -526,5 +539,6 @@ export default function Home() {
         </section>
       </div>
     </div>
+    </IcpContext.Provider>
   );
 }

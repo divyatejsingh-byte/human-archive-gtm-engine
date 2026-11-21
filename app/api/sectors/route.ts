@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { getIcp, normalizeCriteria } from "@/lib/icp";
+import { getIcp, IcpCriteria } from "@/lib/icp";
 import { estimateSearches, listSectorSearches, MAX_PER_SEARCH, startSectorSearch, updateSectorCriteria } from "@/lib/sector";
 import { listCompanies } from "@/lib/serialize";
 import { hasSerper } from "@/lib/serper";
@@ -37,7 +37,7 @@ export async function POST(req: Request) {
   if (existing && existing.status !== "failed" && !b.more)
     return NextResponse.json({ exists: true, error: "This industry was already searched. Open its page, or use “Search for more”." }, { status: 409 });
   try {
-    const s = await startSectorSearch({ nicheKey: b.nicheKey, criteria: b.criteria ? normalizeCriteria(b.criteria) : undefined, limit: b.limit });
+    const s = await startSectorSearch({ nicheKey: b.nicheKey, criteria: b.criteria as Partial<IcpCriteria> | undefined, limit: b.limit });
     return NextResponse.json({ started: true, nicheKey: s.nicheKey, estimatedSearches: estimateSearches(b.limit ?? 15) });
   } catch (e) {
     const msg = (e as Error).message;
@@ -50,7 +50,7 @@ export async function PATCH(req: Request) {
   const b = (await req.json().catch(() => ({}))) as { nicheKey?: string; criteria?: Record<string, unknown> };
   if (!b.nicheKey || !b.criteria) return NextResponse.json({ error: "nicheKey and criteria required" }, { status: 400 });
   try {
-    return NextResponse.json(await updateSectorCriteria(b.nicheKey, normalizeCriteria(b.criteria)));
+    return NextResponse.json(await updateSectorCriteria(b.nicheKey, b.criteria as Partial<IcpCriteria>));
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 400 });
   }

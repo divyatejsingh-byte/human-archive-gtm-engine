@@ -2,6 +2,8 @@ import { Type } from "@google/genai";
 import { db, parseJSON } from "./db";
 import { geminiJSON, hasGemini } from "./gemini";
 import { ActiveIcp, getIcp, IcpCriteria } from "./icp";
+import { DEFAULT_CRITERIA } from "../config/icp-rules";
+import { exclusionReason } from "./exclusions";
 import { getSectorIcp } from "./sector-icp";
 import { groundFacts } from "./ground";
 import { groundedFirmographics, groundedSnapshotText, GroundedFirmo } from "./firmographics";
@@ -70,7 +72,7 @@ function buildFactsPrompt(domain: string, snaps: { kind: string; url: string; te
   const verts = icp.target_verticals.map((v) => `- ${v.key}: ${v.label}`).join("\n");
   const extra = custom ? `\n\nAnalyst-provided context (trusted; treat as true and use it for news/pain/team facts where relevant):\n${custom}` : "";
   const h = hint ? `\nThe analyst states the vertical is "${hint}"; use it unless the evidence clearly contradicts it.` : "";
-  return `Company domain: ${domain}\nThe company_name must be the brand that owns ${domain}, not a tagline or a list of services.\n\nClassify "vertical" as exactly one of:\n${verts}\n(use "other" if none fits)${h}${extra}\n\nScraped evidence:\n${body}`;
+  return `Company domain: ${domain}\nThe company_name must be the brand that owns ${domain}, not a tagline or a list of services.\n\nClassify "vertical" as exactly one of:\n${verts}\n(use "other" if none fits)${h}${extra}${icp.criteria.legacy_tools_watched.length ? `\n\nWatch especially for these tools in detected_tools if the text names them: ${icp.criteria.legacy_tools_watched.join(", ")}.` : ""}\n\nScraped evidence:\n${body}`;
 }
 
 /** Deterministic fallback used when GEMINI_API_KEY is not set. */
@@ -90,7 +92,7 @@ export function mockExtract(name: string, domain: string, snaps: { kind: string;
   const vertical = icp.sector ? (sectorHits >= 2 ? icp.sector.key : "other") : scored[0] && scored[0][1] > 1 ? scored[0][0] : "other";
 
   const locs = Math.max(0, ...snaps.map((s) => estimateLocations(s.text) ?? 0));
-  const tools = detectTools(text);
+  const tools = detectTools(text, icp.criteria.legacy_tools_watched);
   const mkt = text.match(/(\d+|one|two|three|four)[- ]person marketing|marketing team of (\d+|one|two|three|four)|(\d+)\s+marketing (?:staff|people|professionals)/i);
   const words: Record<string, number> = { one: 1, two: 2, three: 3, four: 4 };
   const mktN = mkt ? (() => { const v = (mkt[1] || mkt[2] || mkt[3]).toLowerCase(); return words[v] ?? parseInt(v, 10); })() : null;
@@ -163,7 +165,16 @@ function buildEvalPrompt(facts: Facts, icp: ActiveIcp) {
     .join("\n");
   const dq = icp.disqualifiers.length ? icp.disqualifiers.map((d) => `- ${d}`).join("\n") : "(none)";
   const k = icp.criteria;
-  const rules = `Numeric rules (these override any number in a metric hint): revenue must be above ${k.min_revenue_usd_m}M; at least ${k.min_employees} employees; headquartered in ${k.country === "US" ? "the United States" : k.country}.`;
+  const geos = k.target_geographies.map((g) => (g === "US" ? "the United States" : g)).join(" or ");
+  const rules = [
+    "Rules from the saved ICP (these override any number in a metric hint):",
+    `- revenue above $${k.min_revenue_usd_m}M${k.max_revenue_usd_m > 0 ? ` and at most $${k.max_revenue_usd_m}M` : " (no upper limit)"}`,
+    `- employees: at least ${k.min_employees}${k.max_employees > 0 ? ` and at most ${k.max_employees}` : " (no upper limit)"}`,
+    `- headquartered in: ${geos}`,
+    `- multi-location means at least ${k.min_locations} offices or locations`,
+    `- lean marketing means a marketing team of at most ${k.max_marketing_team_size} people`,
+    `- legacy tools watched: ${k.legacy_tools_watched.length ? k.legacy_tools_watched.join(", ") : "(none configured)"}`,
+  ].join("\n");
   return `${rules}\n\nCompany facts:\n${JSON.stringify({ ...facts, leadership: undefined }, null, 2)}\n\nMetrics:\n${metrics}\n\nDisqualifiers:\n${dq}`;
 }
 
@@ -172,6 +183,13 @@ interface RawEval {
   disqualifiers_triggered: { rule: string; reason: string }[];
   qualification_rationale: string;
 }
+
+/* ---- Range helpers: every bound comes from the saved ICP criteria (a maximum of 0 means no upper limit) ---- */
+const inHeadcountRange = (n: number, k: IcpCriteria) => n >= k.min_employees && (k.max_employees <= 0 || n <= k.max_employees);
+const inRevenueRange = (r: number, k: IcpCriteria) => r > k.min_revenue_usd_m && (k.max_revenue_usd_m <= 0 || r <= k.max_revenue_usd_m);
+const inGeographies = (hq: string, k: IcpCriteria) => k.target_geographies.some((g) => g.toLowerCase() === hq.toLowerCase());
+const headcountRangeText = (k: IcpCriteria) => (k.max_employees > 0 ? `${k.min_employees}-${k.max_employees} employees` : `${k.min_employees}+ employees`);
+const revenueRangeText = (k: IcpCriteria) => (k.max_revenue_usd_m > 0 ? `$${k.min_revenue_usd_m}M-$${k.max_revenue_usd_m}M` : `over $${k.min_revenue_usd_m}M`);
 
 /** Heuristic evaluators for the DEFAULT metric ids; custom metrics need Gemini. Return a 0..1 fraction. */
 const MOCK_EVALUATORS: Record<string, (f: Facts, k: IcpCriteria) => { frac: number; reason: string }> = {
@@ -182,7 +200,7 @@ const MOCK_EVALUATORS: Record<string, (f: Facts, k: IcpCriteria) => { frac: numb
       : { frac: 0, reason: "Not identified as a business in the target industry" },
   revenue: (f, k) => {
     const r = f.annual_revenue_usd_millions;
-    if (r > 0) return r > k.min_revenue_usd_m ? { frac: 1, reason: `Revenue ~$${r}M (${f.revenue_basis})` } : { frac: 0, reason: `Revenue ~$${r}M is not above $${k.min_revenue_usd_m}M (${f.revenue_basis})` };
+    if (r > 0) return inRevenueRange(r, k) ? { frac: 1, reason: `Revenue ~$${r}M (${f.revenue_basis})` } : { frac: 0, reason: `Revenue ~$${r}M is outside ${revenueRangeText(k)} (${f.revenue_basis})` };
     if (!strictMode() && f.employee_count >= k.min_employees) {
       const est = Math.round(f.employee_count * 0.2); // ~$200k per employee in professional services
       return est > k.min_revenue_usd_m ? { frac: 0.6, reason: `Revenue not stated; ~$${est}M estimated from ${f.employee_count} employees (unverified)` } : { frac: 0.35, reason: `Revenue not stated; ${f.employee_count} employees implies about $${est}M (unverified)` };
@@ -191,14 +209,37 @@ const MOCK_EVALUATORS: Record<string, (f: Facts, k: IcpCriteria) => { frac: numb
   },
   headcount: (f, k) => {
     const n = f.employee_count;
-    if (n > 0) return n >= k.min_employees ? { frac: 1, reason: `${n.toLocaleString("en-US")} employees` } : { frac: 0, reason: `${n} employees is under ${k.min_employees}` };
+    if (n > 0) return inHeadcountRange(n, k) ? { frac: 1, reason: `${n.toLocaleString("en-US")} employees` } : { frac: 0, reason: `${n.toLocaleString("en-US")} employees is outside ${headcountRangeText(k)}` };
     return { frac: 0.4, reason: "Employee count unknown" };
   },
   us_based: (f, k) => {
     const h = f.hq_country;
     if (!h || h === "unknown") return { frac: 0.5, reason: "HQ country unknown" };
-    return h === k.country ? { frac: 1, reason: `Headquartered in ${h === "US" ? "the US" : h}` } : { frac: 0, reason: `Headquartered in ${h}` };
+    return inGeographies(h, k) ? { frac: 1, reason: `Headquartered in ${h === "US" ? "the US" : h}` } : { frac: 0, reason: `Headquartered in ${h}` };
   },
+
+  // ---- current default ICP (every number comes from the saved ICP criteria) ----
+  geography_fit: (f, k) => MOCK_EVALUATORS.us_based(f, k),
+  headcount_in_range: (f, k) => MOCK_EVALUATORS.headcount(f, k),
+  revenue_in_range: (f, k) => MOCK_EVALUATORS.revenue(f, k),
+  multi_location: (f, k) => {
+    const n = f.estimated_locations;
+    if (!n) return { frac: 0, reason: "No location count found" };
+    return n >= k.min_locations ? { frac: 1, reason: `~${n} locations/offices (needs ${k.min_locations}+)` } : n === k.min_locations - 1 ? { frac: 0.5, reason: `~${n} location, one short of ${k.min_locations}` } : { frac: 0, reason: `~${n} location(s), under ${k.min_locations}` };
+  },
+  lean_marketing: (f, k) => {
+    const m = f.marketing_team_signals.match(/(\d+)/)?.[1];
+    if (!m) return { frac: 0.4, reason: "No marketing team-size signal" };
+    const v = parseInt(m, 10);
+    return v <= k.max_marketing_team_size ? { frac: 1, reason: `Marketing team of ~${v} (limit ${k.max_marketing_team_size})` } : { frac: 0, reason: `Marketing team of ~${v} is over ${k.max_marketing_team_size}` };
+  },
+  legacy_tool_detected: (f, k) => {
+    const watched = k.legacy_tools_watched.map((t) => t.toLowerCase());
+    const hit = f.detected_tools.filter((t) => watched.includes(t.toLowerCase()));
+    if (hit.length) return { frac: 1, reason: `Watched tool(s) in use: ${hit.join(", ")}` };
+    return f.detected_tools.some((t) => /spreadsheet/i.test(t)) ? { frac: 0.6, reason: "Spreadsheet-based stack, no watched tool named" } : { frac: 0, reason: "No watched tool detected" };
+  },
+  growth_or_ma_signal: (f) => MOCK_EVALUATORS.trigger(f, DEFAULT_CRITERIA),
 
   // ---- legacy metric ids (kept so older configs still score in mock mode) ----
   scale: (f) => {
@@ -234,13 +275,13 @@ function mockEvaluate(facts: Facts, icp: ActiveIcp): RawEval {
     // Hard criteria are numeric, so the mock evaluator can apply them (only when the fact is actually known).
     disqualifiers_triggered: icp.disqualifiers.flatMap((rule) => {
       const k = icp.criteria;
-      if (/outside/i.test(rule) && facts.hq_country && facts.hq_country !== "unknown" && facts.hq_country !== k.country)
+      if (/outside/i.test(rule) && /headquarter/i.test(rule) && facts.hq_country && facts.hq_country !== "unknown" && !inGeographies(facts.hq_country, k))
         return [{ rule, reason: `Headquartered in ${facts.hq_country}` }];
-      if (/employees/i.test(rule) && facts.employee_count > 0 && facts.employee_count < k.min_employees)
-        return [{ rule, reason: `${facts.employee_count} employees` }];
-      if (/revenue/i.test(rule) && facts.annual_revenue_usd_millions > 0 && facts.annual_revenue_usd_millions <= k.min_revenue_usd_m)
-        return [{ rule, reason: `Revenue ~$${facts.annual_revenue_usd_millions}M` }];
-      if (/^not a /i.test(rule) && facts.vertical === "other")
+      if (/employee/i.test(rule) && facts.employee_count > 0 && !inHeadcountRange(facts.employee_count, k))
+        return [{ rule, reason: `${facts.employee_count.toLocaleString("en-US")} employees is outside ${headcountRangeText(k)}` }];
+      if (/revenue/i.test(rule) && facts.annual_revenue_usd_millions > 0 && !inRevenueRange(facts.annual_revenue_usd_millions, k))
+        return [{ rule, reason: `Revenue ~$${facts.annual_revenue_usd_millions}M is outside ${revenueRangeText(k)}` }];
+      if (/^not (a|in)\b/i.test(rule) && facts.vertical === "other")
         return [{ rule, reason: "No focus in the target industry found" }];
       return [];
     }),
@@ -366,6 +407,8 @@ export async function analyzeCompany(companyId: string, opts: { reuseFacts?: boo
     }
     facts.domain = company.domain;
     facts.company_name = resolveCompanyName(facts.company_name, company.name, company.domain);
+    // Watched legacy tools are also found by plain text search, so the extractor can't miss one that a page names.
+    facts.detected_tools = [...new Set([...(facts.detected_tools ?? []), ...detectTools(company.snapshots.map((s) => s.text).join("\n"), icp.criteria.legacy_tools_watched)])];
     if (hasGemini() && needsFirmographics(facts)) facts = await fillFromGoogleSearch(company, facts);
     if (hint) facts.vertical = hint;
     facts.leadership ??= [];
@@ -377,6 +420,13 @@ export async function analyzeCompany(companyId: string, opts: { reuseFacts?: boo
 
   const { q, mode: evalMode } = await evaluateFacts(facts, icp);
   if (evalMode === "mock") mode = "mock";
+  // The ICP's exclusion list always wins over the score (a mega-firm or association is never a fit, whatever it scores).
+  const excluded = exclusionReason(icp.criteria, facts.company_name || company.name, company.domain);
+  if (excluded) {
+    q.shortlist_status = "rejected";
+    q.score_breakdown.disqualifiers = [...q.score_breakdown.disqualifiers, { rule: "Excluded by the ICP exclusion rules", reason: excluded }];
+    q.qualification_rationale = `Excluded: ${excluded}. ${q.qualification_rationale}`;
+  }
 
   await db.company.update({
     where: { id: companyId },

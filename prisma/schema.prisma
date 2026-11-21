@@ -146,9 +146,11 @@ model ScrapeQueue {
   lastError String?
   notBefore DateTime? // retry backoff gate
   claimedAt DateTime?
+  runId     String? // discovery run that found this domain (null = added by hand)
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
+  @@index([runId])
   @@map("scrape_queue")
 }
 
@@ -284,4 +286,29 @@ model SectorCandidate {
   createdAt DateTime     @default(now())
 
   @@map("sector_candidates")
+}
+
+// ---- "Find new companies" button on the Pipeline page ----
+model DiscoveryRun {
+  id           String    @id @default(cuid())
+  status       String    @default("running") // running | done | failed
+  wanted       Int
+  queued       Int       @default(0) // new, never-seen domains handed to the scanner
+  skippedKnown Int       @default(0) // found again but already known: not scanned, no credits spent
+  tools        String    @default("[]") // JSON [{tool, tried, found, queued, note}]
+  note         String?
+  createdAt    DateTime  @default(now())
+  finishedAt   DateTime?
+  updatedAt    DateTime  @updatedAt
+
+  @@map("discovery_runs")
+}
+
+// Every (tool, industry, place) search ever run, so the same search is never paid for twice.
+model DiscoveryQuery {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  createdAt DateTime @default(now())
+
+  @@map("discovery_queries")
 }

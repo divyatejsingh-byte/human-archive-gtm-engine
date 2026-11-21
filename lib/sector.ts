@@ -15,6 +15,9 @@ const ORPHAN_GRACE_MS = process.env.VERCEL ? 6 * 60_000 : 60_000;
 const num = (k: string, d: number) => (Number(process.env[k]) > 0 ? Number(process.env[k]) : d);
 export const MAX_PER_SEARCH = 40;
 
+/** The three numbers an industry search may override. Only these are stored per industry; everything else follows the live ICP. */
+const pickOverrides = (c: IcpCriteria) => ({ min_revenue_usd_m: c.min_revenue_usd_m, min_employees: c.min_employees, country: c.country });
+
 export function discoveryQueries(niche: Niche): string[] {
   const topic = niche.label.replace(/[()]/g, " ").replace(/\s+/g, " ").trim();
   return [
@@ -68,9 +71,10 @@ export async function startSectorSearch(opts: { nicheKey: string; criteria?: Par
 
   const base = await getIcp();
   const existing = await db.sectorSearch.findUnique({ where: { nicheKey: niche.key } });
-  const criteria = normalizeCriteria({ ...(existing ? parseJSON(existing.criteria, {}) : base.criteria), ...(opts.criteria ?? {}) });
+  // The current ICP, with this industry's own overrides (revenue, headcount, country) on top. Lists (exclusions, tools, keywords) always come from the live ICP.
+  const criteria = normalizeCriteria({ ...base.criteria, ...(existing ? parseJSON(existing.criteria, {}) : {}), ...(opts.criteria ?? {}) });
   const limit = Math.max(3, Math.min(MAX_PER_SEARCH, Math.round(opts.limit ?? 15)));
-  const data = { label: niche.label, status: "running", criteria: JSON.stringify(criteria), total: 0, done: 0, error: null, currentDomain: null, finishedAt: null };
+  const data = { label: niche.label, status: "running", criteria: JSON.stringify(pickOverrides(criteria)), total: 0, done: 0, error: null, currentDomain: null, finishedAt: null };
   const search = existing
     ? await db.sectorSearch.update({ where: { id: existing.id }, data })
     : await db.sectorSearch.create({ data: { nicheKey: niche.key, ...data } });
@@ -156,8 +160,9 @@ async function runSearch(searchId: string, niche: Niche, criteria: IcpCriteria, 
 export async function updateSectorCriteria(nicheKey: string, criteria: Partial<IcpCriteria>) {
   const row = await db.sectorSearch.findUnique({ where: { nicheKey } });
   if (!row) throw new Error("This industry has not been searched yet");
-  const merged = normalizeCriteria({ ...parseJSON(row.criteria, {}), ...criteria });
-  await db.sectorSearch.update({ where: { id: row.id }, data: { criteria: JSON.stringify(merged) } });
+  const base = await getIcp();
+  const merged = normalizeCriteria({ ...base.criteria, ...parseJSON(row.criteria, {}), ...criteria });
+  await db.sectorSearch.update({ where: { id: row.id }, data: { criteria: JSON.stringify(pickOverrides(merged)) } });
   const icp = await getSectorIcp(nicheKey);
   const companies = await db.company.findMany({ where: { sectorKey: nicheKey, snapshots: { some: {} } }, select: { id: true, name: true, icpScore: true, shortlistStatus: true } });
   const results: { name: string; before: number | null; after?: number; from: string | null; to?: string; error?: string }[] = [];

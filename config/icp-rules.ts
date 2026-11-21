@@ -1,12 +1,6 @@
-// Fallback ICP ruleset. On first run it is copied into the IcpConfig table; after that the DB row
-// (edited in the "ICP Config" tab) is the source of truth. "Reset to defaults" restores this file.
-//
-// Current ICP: a company, agency or startup in TAXATION, COMPLIANCE, LEGAL or ACCOUNTING that
-//   - has more than US$20M in annual revenue
-//   - is based in the USA
-//   - has at least 50 employees
-//   - (highlight only, NOT an elimination criterion) has a data warehouse. This is extracted and shown on every lead
-//     (hasDataWarehouse / dataWarehouseNote) but carries no weight in the score.
+// Sortment default ICP. On first run it is copied into the IcpConfig table; after that the DB row, edited in the
+// "ICP & Matrix Config" tab, is the single source of truth for scoring, discovery, exclusions and contact search.
+// "Reset to Sortment Default ICP" restores this file. Nothing below is read directly by the app once it is saved.
 
 export interface IcpVertical {
   key: string;
@@ -20,13 +14,37 @@ export interface IcpMetric {
   weight: number;
   evaluation_hint: string;
 }
-/** The numeric rules behind the ICP. Industry searches start from these and may override them per search. */
+
+/** The numeric and list rules behind the ICP. Industry searches start from these and may override a few per search. */
 export interface IcpCriteria {
-  min_revenue_usd_m: number; // revenue must be above this (USD millions)
+  min_revenue_usd_m: number; // USD millions; revenue must be above this
+  max_revenue_usd_m: number; // USD millions; 0 = no upper limit
   min_employees: number;
-  country: string; // headquarters country, "US" for the United States
+  max_employees: number; // 0 = no upper limit
+  country: string; // primary geography (always the first of target_geographies), "US" for the United States
+  target_geographies: string[]; // headquarters countries that fit, e.g. ["US"]
+  min_locations: number; // offices/locations for full "multi-location" points
+  max_marketing_team_size: number; // "lean marketing" = at most this many marketers
+  legacy_tools_watched: string[]; // tools whose presence signals fragmented data (looked for on sites and by the extractor)
+  discovery_keywords: string[]; // steer Hunter Discover, Serper and Gemini searches
+  excluded_domains: string[]; // never scanned, never scored as a fit (mega-firms, associations)
+  excluded_keywords: string[]; // companies whose name or domain contains one of these are skipped
 }
-export const DEFAULT_CRITERIA: IcpCriteria = { min_revenue_usd_m: 20, min_employees: 50, country: "US" };
+
+export const DEFAULT_CRITERIA: IcpCriteria = {
+  min_revenue_usd_m: 20,
+  max_revenue_usd_m: 0,
+  min_employees: 50,
+  max_employees: 2500,
+  country: "US",
+  target_geographies: ["US"],
+  min_locations: 2,
+  max_marketing_team_size: 4,
+  legacy_tools_watched: ["Karbon", "TaxDome", "Clio", "ServiceTitan", "Mailchimp", "HubSpot", "CCH", "QuickBooks"],
+  discovery_keywords: ["accounting", "tax", "audit", "advisory", "bookkeeping", "CPA", "compliance", "legal"],
+  excluded_domains: ["kpmg.com", "deloitte.com", "pwc.com", "ey.com", "bdo.com", "rsmus.com", "aicpa-cima.com"],
+  excluded_keywords: ["government", "university", "nonprofit", "association"],
+};
 
 export interface IcpRules {
   criteria?: IcpCriteria;
@@ -71,43 +89,80 @@ export const DEFAULT_ICP: IcpRules = {
     },
   ],
   target_poc_titles: ["Managing Partner", "Chief Marketing Officer", "VP Marketing", "Director of Marketing", "Head of Growth", "COO", "Operating Partner"],
+  // The numbers (headcount, revenue, locations, team size, tools, geographies) come from `criteria` above and are given to the scorer
+  // as rules, so the hints below stay generic and never go stale when you edit a number.
   qualification_metrics: [
     {
       id: "industry_fit",
-      name: "Industry fit (tax / compliance / legal / accounting)",
-      description: "Is it a company, agency or startup operating in taxation, compliance, legal or accounting?",
-      weight: 30,
-      evaluation_hint:
-        "Full points for a firm whose core business is taxation, compliance, legal or accounting. About half for a clearly adjacent business (payroll, advisory, entity formation, legal tech services). Zero otherwise.",
-    },
-    {
-      id: "revenue",
-      name: "Revenue over $20M",
-      description: "More than US$20 million in annual revenue.",
-      weight: 30,
-      evaluation_hint:
-        "Full points if revenue is stated or reliably reported above $20M. If revenue is unknown, you may infer cautiously from headcount (professional services roughly $150k-$250k per employee), say it is an estimate, and award at most 60% of the weight. Zero if confirmed at or below $20M. If nothing supports an estimate, award about 35%.",
-    },
-    {
-      id: "headcount",
-      name: "At least 50 employees",
-      description: "50 or more employees.",
+      name: "Industry fit",
+      description: "Does it operate in one of the target industries?",
       weight: 20,
-      evaluation_hint: "Full points at 50+ employees. Zero if confirmed under 50. If the headcount is unknown, award about 40% and say so.",
+      evaluation_hint:
+        "Full points for a firm whose core business is one of the target industries. About half for a clearly adjacent business (payroll, advisory, entity formation, legal tech services). Zero otherwise.",
     },
     {
-      id: "us_based",
-      name: "Based in the USA",
-      description: "Headquartered in the United States.",
-      weight: 20,
-      evaluation_hint: "Full points if headquartered in the US. Zero if headquartered elsewhere. If unknown, award about 50% and say so.",
+      id: "geography_fit",
+      name: "In a target geography",
+      description: "Headquartered in one of the target geographies.",
+      weight: 10,
+      evaluation_hint: "Full points if headquartered in a target geography. Zero if headquartered elsewhere. If unknown, about 50%, and say so.",
+    },
+    {
+      id: "headcount_in_range",
+      name: "Headcount in range",
+      description: "Employee count between the minimum and maximum.",
+      weight: 15,
+      evaluation_hint:
+        "Full points if the employee count is within the allowed range (a maximum of 0 means no upper limit). Zero if confirmed outside it. If unknown, about 40%, and say so.",
+    },
+    {
+      id: "revenue_in_range",
+      name: "Revenue in range",
+      description: "Annual revenue above the minimum (and under the maximum, if one is set).",
+      weight: 10,
+      evaluation_hint:
+        "Full points if revenue is stated or reliably reported inside the allowed range. Zero if confirmed outside it. If revenue is unknown, award about 35% and say so; never invent a figure.",
+    },
+    {
+      id: "multi_location",
+      name: "Multiple locations",
+      description: "Operates from at least the minimum number of offices or locations.",
+      weight: 15,
+      evaluation_hint:
+        "Full points at or above the minimum number of locations. About half at one fewer. Zero if a single location. If the location count is unknown, award 0 and say so.",
+    },
+    {
+      id: "lean_marketing",
+      name: "Lean marketing team",
+      description: "A small marketing team, at most the allowed size.",
+      weight: 10,
+      evaluation_hint:
+        "Full points if the text shows a marketing team at or under the allowed size, or no dedicated marketing team. About 40% if there is no marketing signal at all. Zero if the team is clearly larger.",
+    },
+    {
+      id: "legacy_tool_detected",
+      name: "Legacy tools in use",
+      description: "Uses one of the watched legacy tools, a sign of fragmented client data.",
+      weight: 10,
+      evaluation_hint:
+        "Full points if any watched tool is named in the evidence; about 60% if the stack is clearly spreadsheet or fragmented but names no watched tool. Zero if no tool signal. Absence of evidence is not proof.",
+    },
+    {
+      id: "growth_or_ma_signal",
+      name: "Growth or M&A signal",
+      description: "Recent acquisition, private-equity backing or expansion.",
+      weight: 10,
+      evaluation_hint: "Full points for a recent acquisition, PE backing or roll-up. About 60% for expansion (new offices, big hiring). Zero if no signal.",
     },
   ],
   disqualifiers: [
-    "Not a taxation, compliance, legal or accounting business",
-    "Headquartered outside the United States",
-    "Confirmed fewer than 50 employees",
-    "Confirmed annual revenue below $20 million",
+    "Not in a target industry",
+    "Headquartered outside the target geographies",
+    "Confirmed employee count outside the allowed range",
+    "Confirmed annual revenue outside the allowed range",
   ],
   pass_threshold: 70,
 };
+
+/** The metric set shipped before this version. A saved config that still matches it exactly was never edited, so it is upgraded automatically. */
+export const LEGACY_DEFAULT_METRICS = "industry_fit:30,revenue:30,headcount:20,us_based:20";

@@ -5,11 +5,17 @@ export const TOOL_LIST = [
   "Mindbody", "Zenoti", "Constant Contact", "Excel", "spreadsheet",
 ];
 
-export function detectTools(text: string): string[] {
+/** Built-in tool list plus any extra tools to watch for (the ICP's "legacy tools watched", editable in the UI). */
+export function detectTools(text: string, extra: string[] = []): string[] {
   const found = new Set<string>();
   for (const t of TOOL_LIST) {
     const re = new RegExp(`\\b${t}\\b`, t === "CCH" ? "" : "i");
     if (re.test(text)) found.add(t === "spreadsheet" || t === "Excel" ? "Spreadsheets" : t);
+  }
+  for (const t of extra) {
+    const name = t.trim();
+    if (!name || TOOL_LIST.some((x) => x.toLowerCase() === name.toLowerCase())) continue; // already covered above
+    if (new RegExp(`(^|[^a-z0-9])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z0-9]|$)`, "i").test(text)) found.add(name);
   }
   return [...found];
 }

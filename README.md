@@ -219,10 +219,48 @@ What changes on Vercel:
 **Missing revenue, headcount, HQ.** If the website does not state them, one Google-Search-grounded Gemini lookup runs per company (`lib/firmographics.ts`). A figure is kept only when Google cites sources for that line and its quote actually contains the number; otherwise it stays "unknown". Kept figures show a "Google-grounded" badge with the quote and source pages, are labelled as third-party estimates (revenue is `estimated`), and are saved as a snapshot so the same company is never searched twice. Different sources give different headcounts, so check a figure before quoting it in outreach.
 
 **Chunked, self-chaining batches** (default on Vercel, or add `?chunk=1`):
-- `/api/cron/daily-batch` scans `BATCH_CHUNK_ITEMS` (default 2) queued sites per call; `/api/competitors/auto-sync` refreshes `COMPETITOR_CHUNK_ITEMS` (default 1) due competitor per call.
+- `/api/cron/daily-batch` scans `BATCH_CHUNK_ITEMS` (default 1) queued site per call; `/api/competitors/auto-sync` refreshes `COMPETITOR_CHUNK_ITEMS` (default 1) due competitor per call.
 - A call from Vercel Cron (Bearer `CRON_SECRET`) or from a previous chunk (`x-cron-secret`) answers 202 straight away, does its chunk in the background and, if more work is waiting, calls the next chunk itself. It stops at an empty queue, the daily cap, or retry-delayed items.
 - **Step batch manually** (Workbench toolbar) advances exactly one chunk and reports the result, so a long queue can be worked through with a few clicks even without cron. **Scan queued websites** still runs the full time-boxed pass (`?full=1`).
 - Those endpoints now also accept a signed-in session, so the buttons work on Vercel where `CRON_SECRET` is otherwise required.
-- A chunk finishes in roughly 15-40 seconds depending on how slow the target site is (pauses inside a chunk are about 1 second instead of 2-5).
+- A step (one site) takes about 45 seconds in practice (the AI calls, not the pauses, dominate), well inside Vercel's 300-second limit. Raise `BATCH_CHUNK_ITEMS` to do more sites per step.
 
 **Smoke test (zero credits):** `npm run smoke` (same as `npx tsx scripts/smoke-test.ts`). It uses a throwaway database, blanks the Serper key, runs Hunter in test mode, and checks that withum.com resolves to "Withum" with cited HQ and headcount, that the whitespace synthesis over the 10 competitors completes, and that the Hunter lookup runs without spending live credits. It does use Gemini.
+
+## Find new companies (Pipeline page)
+
+The **Find 10 new companies** button searches for companies that fit your ICP and scans them:
+1. **Hunter Discover** (free): US headquarters, your minimum headcount, your industries; government, nonprofits and schools excluded.
+2. **Google via Serper** (1 credit per search, at most `DISCOVER_MAX_SEARCHES`, default 4), only if Hunter did not find enough.
+3. **Gemini with Google Search**, only if still short. A company is kept only when Google marks that line as backed by search results.
+
+The new companies are queued and scanned a couple at a time (the panel steps through them while the page is open; the daily cron finishes any that are left). Each company's own website is read directly (home, about, locations, careers, news), so a company is scored from its own pages even when no search tool returns anything about it. The scraper is TypeScript (`lib/scraper.ts`, also usable from `npm run scrape`), not Python.
+
+Nothing is paid for twice:
+- A domain that is already a company, in the scan queue, or in an industry search is dropped before any scan or credit. Domains with the same brand (kpmg.com, kpmg.ca) count as one, and other countries' sites are skipped when your ICP says US.
+- Each (tool, industry, place) search runs once, ever, so the next click moves on to new ground.
+- The scanner never re-scrapes a scraped domain, and Hunter contact lookups happen once per company (only for companies that fit your minimum fit score).
+- Only one find run can be active at a time.
+
+If every tool comes back empty you get a plain message instead of made-up companies; add websites by hand with **Add websites to scan**.
+
+## ICP & Matrix Config (everything editable, nothing hardcoded)
+
+The **ICP & Matrix Config** tab edits one saved record. Search, scan, scoring, exclusions and contact lookup read it fresh on every run, so a change applies to the very next run with no code change. **Save ICP Config** saves it, **Re-run qualification on all scraped leads** re-scores what you already have (no scraping, no Hunter credits), and **Reset to Sortment Default ICP** restores `config/icp-rules.ts`.
+
+| Section | What you edit | Where it is used |
+| --- | --- | --- |
+| Firmographics & bounds | Target geographies, min/max headcount, min/max revenue ($M), min locations | Hunter Discover filters, scoring, rejections, the charts and labels in the app |
+| Industries & search keywords | Target industries, discovery keywords | Find 10 new companies (Hunter Discover, Serper, Gemini), scoring, email angle per industry |
+| Exclusion rules | Excluded domains (a brand's other country sites too), excluded keywords | Dropped at discovery; an excluded company is never shortlisted whatever it scores |
+| Tech stack & lean marketing | Legacy tools watched, max marketing team size | The scraper and extractor look for these tools; lean-marketing score |
+| Scoring weights & threshold | A weight per criterion (must total 100), qualification threshold | Every score and the shortlist decision |
+| Decision-maker titles | Persona titles | Passed to Hunter's contact search and used to rank who to email |
+
+Default scoring criteria: industry fit, geography fit, headcount in range, revenue in range, multiple locations, lean marketing, legacy tools in use, growth or M&A signal. The numbers behind each (bounds, minimum locations, team size, tools) come from the sections above, so the criteria text never goes stale. A maximum of 0 means no upper limit.
+
+Notes:
+- The new fields live inside the existing `criteria` JSON on the ICP record, so no database change is needed.
+- An ICP saved before this version that still has the old, untouched 4-criterion scoring set is upgraded automatically; one you edited is left exactly as it is.
+- Industry searches (Competitors page) can still override revenue, headcount and country for one industry; exclusions, tools and keywords always follow the live ICP.
+- The app has no Events Calendar, so there is nothing to wire it to.

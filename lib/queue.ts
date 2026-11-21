@@ -122,7 +122,7 @@ async function processItem(item: { id: string; domain: string; attempts: number 
  * Time-boxed and resumable: call it repeatedly (cron every few minutes) and it picks up where it left off.
  */
 /** Chunk mode (serverless): a few items per call, with shorter polite pauses so one call finishes in well under a minute. */
-export const CHUNK_ITEMS = () => num("BATCH_CHUNK_ITEMS", 2);
+export const CHUNK_ITEMS = () => num("BATCH_CHUNK_ITEMS", 1);
 export const CHUNK_BUDGET_MS = () => num("BATCH_CHUNK_BUDGET_MS", 40_000);
 export const CHUNK_DELAY = (): [number, number] => [num("BATCH_CHUNK_DELAY_MIN_MS", 400), num("BATCH_CHUNK_DELAY_MAX_MS", 1200)];
 

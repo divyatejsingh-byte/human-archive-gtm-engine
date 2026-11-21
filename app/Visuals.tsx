@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { Company } from "./page";
+import { geoLabel, headcountText, inGeos, inHeadcount, inRevenue, money, revenueText, useIcp } from "./icp-context";
 
 /* ------------------------------------------------------------------ */
 /* Company logo with a graceful fallback                               */
@@ -74,20 +75,20 @@ function Row({ state, label, detail }: { state: State; label: string; detail: st
   );
 }
 
-const CORE = ["accounting", "taxation", "legal", "compliance"];
-
-/** The ICP as a plain checklist: each requirement gets a tick, a cross, or a question mark. */
+/** The ICP as a plain checklist: each requirement gets a tick, a cross, or a question mark. Every requirement is read from the saved ICP. */
 export function FitChecklist({ c }: { c: Company }) {
-  const industry: State = c.vertical && CORE.includes(c.vertical) ? "yes" : c.analyzedAt ? "no" : "unknown";
-  const us: State = c.hqCountry == null ? "unknown" : c.hqCountry === "US" ? "yes" : "no";
-  const emp: State = c.employeeCount == null ? "unknown" : c.employeeCount >= 50 ? "yes" : "no";
-  const rev: State = c.revenueUsdM == null ? "unknown" : c.revenueUsdM > 20 ? "yes" : "no";
+  const { criteria: k, industries } = useIcp();
+  const core = industries.map((i) => i.key);
+  const industry: State = c.vertical && core.includes(c.vertical) ? "yes" : c.analyzedAt ? "no" : "unknown";
+  const us: State = c.hqCountry == null ? "unknown" : inGeos(c.hqCountry, k) ? "yes" : "no";
+  const emp: State = c.employeeCount == null ? "unknown" : inHeadcount(c.employeeCount, k) ? "yes" : "no";
+  const rev: State = c.revenueUsdM == null ? "unknown" : inRevenue(c.revenueUsdM, k) ? "yes" : "no";
   return (
     <ul className="divide-y">
-      <Row state={industry} label="Tax, accounting, legal or compliance" detail={c.vertical && CORE.includes(c.vertical) ? c.vertical : c.analyzedAt ? "Not in these industries" : "Not checked yet"} />
-      <Row state={us} label="Based in the USA" detail={c.hqCountry == null ? "Not found" : c.hqCountry === "US" ? "United States" : c.hqCountry} />
-      <Row state={emp} label="50 or more employees" detail={c.employeeCount == null ? "Not found" : c.employeeCount.toLocaleString("en-US")} />
-      <Row state={rev} label="Over $20M revenue" detail={c.revenueUsdM == null ? "Not stated (unverified)" : `$${Math.round(c.revenueUsdM)}M${c.revenueBasis === "estimated" ? " (estimate)" : ""}`} />
+      <Row state={industry} label={industries.map((i) => i.label).join(", ") || "Target industry"} detail={c.vertical && core.includes(c.vertical) ? c.vertical : c.analyzedAt ? "Not in these industries" : "Not checked yet"} />
+      <Row state={us} label={`Based in ${k.target_geographies.map(geoLabel).join(" or ")}`} detail={c.hqCountry == null ? "Not found" : c.hqCountry === "US" ? "United States" : c.hqCountry} />
+      <Row state={emp} label={headcountText(k)} detail={c.employeeCount == null ? "Not found" : c.employeeCount.toLocaleString("en-US")} />
+      <Row state={rev} label={revenueText(k)} detail={c.revenueUsdM == null ? "Not stated (unverified)" : `$${Math.round(c.revenueUsdM)}M${c.revenueBasis === "estimated" ? " (estimate)" : ""}`} />
       <Row state={c.hasDataWarehouse === "yes" ? "info" : "none"} label="Has a data warehouse (bonus, not required)" detail={c.hasDataWarehouse === "yes" ? c.dataWarehouseNote || "Detected" : "No signal found"} />
     </ul>
   );
@@ -102,6 +103,10 @@ const lx = (e: number) => MP.l + (Math.log10(Math.max(e, 10) / 10) / Math.log10(
 const ly = (r: number) => MP.t + (1 - Math.log10(Math.max(r, 1)) / 3) * (MH - MP.t - MP.b); // $1M .. $1000M
 
 export function IcpMap({ companies, onOpen }: { companies: Company[]; onOpen: (id: string) => void }) {
+  const { criteria: k } = useIcp();
+  // The shaded zone follows the saved ICP bounds (clamped to the chart: 10 to 5,000 employees, $1M to $1B).
+  const zoneLoE = Math.min(Math.max(k.min_employees, 10), 5000), zoneHiE = k.max_employees > 0 ? Math.min(k.max_employees, 5000) : 5000;
+  const zoneLoR = Math.min(Math.max(k.min_revenue_usd_m, 1), 1000), zoneHiR = k.max_revenue_usd_m > 0 ? Math.min(k.max_revenue_usd_m, 1000) : 1000;
   const known = companies.filter((c) => c.employeeCount != null && c.revenueUsdM != null);
   const noRev = companies.filter((c) => c.employeeCount != null && c.revenueUsdM == null);
   const noData = companies.filter((c) => c.employeeCount == null && c.analyzedAt).length;
@@ -133,8 +138,8 @@ export function IcpMap({ companies, onOpen }: { companies: Company[]; onOpen: (i
   return (
     <div>
       <svg viewBox={`0 0 ${MW} ${MH}`} className="h-auto w-full" role="img" aria-label="Companies plotted by employees and revenue, with the target zone shaded">
-        <rect x={lx(50)} y={ly(1000)} width={lx(5000) - lx(50)} height={ly(20) - ly(1000)} rx="8" fill="#F3EEFF" stroke="#D2C2FF" strokeDasharray="5 4" />
-        <text x={lx(50) + 10} y={ly(1000) + 17} fontSize="11.5" fontWeight="600" fill="#1D3CE0">Target zone: 50+ employees and over $20M</text>
+        <rect x={lx(zoneLoE)} y={ly(zoneHiR)} width={Math.max(4, lx(zoneHiE) - lx(zoneLoE))} height={Math.max(4, ly(zoneLoR) - ly(zoneHiR))} rx="8" fill="#F3EEFF" stroke="#D2C2FF" strokeDasharray="5 4" />
+        <text x={lx(zoneLoE) + 10} y={ly(zoneHiR) + 17} fontSize="11.5" fontWeight="600" fill="#1D3CE0">{`Target zone: ${k.min_employees}${k.max_employees > 0 ? `-${k.max_employees}` : "+"} employees, ${k.max_revenue_usd_m > 0 ? `${money(k.min_revenue_usd_m)}-${money(k.max_revenue_usd_m)}` : `over ${money(k.min_revenue_usd_m)}`}`}</text>
         {[10, 50, 100, 500, 1000, 5000].map((e) => (
           <g key={e}><line x1={lx(e)} x2={lx(e)} y1={ly(1000)} y2={ly(1)} stroke="#E4DFD7" /><text x={lx(e)} y={ly(1) + 15} fontSize="10.5" fill="#6F695F" textAnchor="middle">{e.toLocaleString("en-US")}</text></g>
         ))}

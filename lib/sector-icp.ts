@@ -52,5 +52,5 @@ export async function getSectorIcp(nicheKey: string): Promise<ActiveIcp> {
   if (!niche) return getIcp();
   const base = await getIcp();
   const row = await db.sectorSearch.findUnique({ where: { nicheKey } });
-  return buildSectorIcp(base, niche, normalizeCriteria(parseJSON(row?.criteria, base.criteria)));
+  return buildSectorIcp(base, niche, normalizeCriteria({ ...base.criteria, ...parseJSON(row?.criteria, {}) }));
 }

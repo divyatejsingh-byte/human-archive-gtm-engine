@@ -1,4 +1,5 @@
 "use client";
+import DiscoverPanel from "./DiscoverPanel";
 
 import type { Company, Funnel } from "./page";
 import StageControls, { OnMark } from "./StageControls";
@@ -59,8 +60,10 @@ function Breakdown({ title, rows }: { title: string; rows: Funnel["byVertical"] 
   );
 }
 
-export default function Dashboard({ companies, funnel, stageFilter, setStageFilter, onOpen, onMark, onEditIcp }: {
+export default function Dashboard({ companies, funnel, stageFilter, setStageFilter, onOpen, onMark, onEditIcp, onChanged, setToast }: {
   onEditIcp: () => void;
+  onChanged: () => Promise<void> | void;
+  setToast: (t: { msg: string; err?: boolean }) => void;
   companies: Company[];
   funnel: Funnel | null;
   stageFilter: string | null;
@@ -84,6 +87,7 @@ export default function Dashboard({ companies, funnel, stageFilter, setStageFilt
           <h2 className="text-3xl">Pipeline</h2>
           <p className="mt-1 text-[15px] text-slate-600">Every company, from first scan to a won deal. Click a box to filter the list below.</p>
         </div>
+        <DiscoverPanel onChanged={onChanged} onOpen={onOpen} setToast={setToast} />
         {/* KPI cards */}
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {STAGE_META.map((m, i) => {
