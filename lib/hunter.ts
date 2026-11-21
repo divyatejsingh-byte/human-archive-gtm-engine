@@ -2,6 +2,7 @@ import { db, parseJSON } from "./db";
 import { assertCreditBudget, logCredit } from "./credits";
 import { getIcp, titleMatcher } from "./icp";
 import { isQuarantined, Verification } from "./types";
+import { strictMode } from "./strict";
 
 const BASE = "https://api.hunter.io/v2";
 
@@ -95,6 +96,9 @@ export async function enrichCompany(companyId: string, opts: { force?: boolean }
   if (company.hunterEnrichedAt && !opts.force && !pocPending)
     return { contacts: company.contacts.length, mode: "cached", skipped: true, notes: ["Domain already enriched; skipped (0 credits spent)"] };
 
+  // Real-data mode: without a live Hunter key the mock path would invent first.last@domain addresses. Refuse instead.
+  if (strictMode() && hunterMode() !== "live")
+    throw new Error("Real-data mode: contact lookup needs a live HUNTER_API_KEY. Sample contacts are disabled because they would be made up.");
   const match = titleMatcher(icp.target_poc_titles);
   const leaders = parseJSON<{ name: string; title: string }[]>(company.leadership, []);
 

@@ -7,6 +7,8 @@ import { hasGemini } from "@/lib/gemini";
 export const dynamic = "force-dynamic";
 
 /** All competitors + the market whitespace synthesis + the latest run. Seeds the Top 10 starter profiles on first call. */
+export const maxDuration = 300;
+
 export async function GET() {
   await ensureCompetitorSeed();
   const settings = await getSettings();

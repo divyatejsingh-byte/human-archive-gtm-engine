@@ -4,6 +4,8 @@ import { geminiJSON, hasGemini } from "./gemini";
 import { getIcp } from "./icp";
 import { NICHES } from "../config/industry-map";
 import { competitorForTools } from "./competitors";
+import { strictMode } from "./strict";
+import { ungroundedFigures } from "./ground";
 import { DraftOut } from "./types";
 
 export const DRAFT_SCHEMA = {
@@ -59,6 +61,8 @@ function mockDraft(c: {
 }
 
 export async function draftEmail(companyId: string, feedback?: string): Promise<{ draft: DraftOut; mode: "gemini" | "mock"; competitor: string | null }> {
+  if (strictMode() && !hasGemini())
+    throw new Error("Real-data mode: writing emails needs GEMINI_API_KEY. Template drafts make generic claims that are not about this company.");
   const company = await db.company.findUniqueOrThrow({
     where: { id: companyId },
     include: { snapshots: true, contacts: { where: { isPrimary: true } } },
@@ -91,6 +95,14 @@ export async function draftEmail(companyId: string, feedback?: string): Promise<
         schema: DRAFT_SCHEMA,
         temperature: 0.5,
       });
+    }
+    // Every figure in the email must exist in the evidence it was written from; otherwise rewrite once, then refuse.
+    const ctx = [evidence, company.customContext ?? "", company.newsHook ?? "", company.headcountBand ?? "", String(company.estimatedLocations ?? ""), tools.join(" ")].join("\n");
+    let bad = ungroundedFigures(`${draft.subject_line} ${draft.email_body}`, ctx);
+    if (bad.length) {
+      draft = await geminiJSON<DraftOut>({ system: SYSTEM, prompt: `${prompt}\n\nYour previous draft used figures that are not in the evidence (${bad.join(", ")}). Rewrite WITHOUT any figure that is not in the evidence.`, schema: DRAFT_SCHEMA, temperature: 0.4 });
+      bad = ungroundedFigures(`${draft.subject_line} ${draft.email_body}`, ctx);
+      if (bad.length) throw new Error(`Draft rejected: it contained figures not found in the evidence (${bad.join(", ")}). Nothing was saved.`);
     }
     draft.evidence_urls = (draft.evidence_urls ?? []).filter((u) => urls.includes(u));
     if (!draft.evidence_urls.length) draft.evidence_urls = urls.slice(0, 3);

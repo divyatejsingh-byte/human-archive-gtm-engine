@@ -3,6 +3,7 @@ import { Resend } from "resend";
 import { db } from "@/lib/db";
 import { isQuarantined } from "@/lib/types";
 import { setContacted } from "@/lib/funnel";
+import { strictMode } from "@/lib/strict";
 
 /**
  * Body: { companyId }
@@ -31,6 +32,8 @@ export async function POST(req: Request) {
     );
 
   const key = process.env.RESEND_API_KEY;
+  if (!key && strictMode())
+    return NextResponse.json({ error: "Real-data mode: sending needs RESEND_API_KEY. A practice send would be recorded as contacted even though nothing was emailed." }, { status: 400 });
   let mode: "resend" | "dry_run" = "dry_run";
   let resendId: string | null = null;
   if (key) {

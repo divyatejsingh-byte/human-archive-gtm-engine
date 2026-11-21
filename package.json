@@ -4,24 +4,27 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "prisma generate && next build",
+    "build": "node scripts/prisma-provider.js && prisma generate && node scripts/db-push.js && next build",
     "start": "next start",
     "setup": "prisma generate && prisma db push",
     "scrape": "tsx scripts/scraper.ts",
     "worker": "tsx scripts/worker.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "postinstall": "node scripts/prisma-provider.js && prisma generate"
   },
   "dependencies": {
     "@google/genai": "^1.0.0",
     "@prisma/client": "^6.0.0",
     "cheerio": "^1.0.0",
     "next": "^15.0.0",
+    "nodemailer": "^10.6.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "resend": "^4.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "autoprefixer": "^10.4.20",

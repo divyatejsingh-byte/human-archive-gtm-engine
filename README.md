@@ -147,3 +147,67 @@ On **Competitors → industry opportunity map**, pick an industry and click **Fi
 - **Results page:** each industry keeps its own page. Clicking an already-searched industry opens it directly with no new search. From there: **Find contacts** (per company, or all good fits; Hunter credits only for companies not looked up before), **Search for more companies** (new ones only), **Edit ICP for this industry** (re-scores saved pages, no scraping, no credits), and **Open email** to review and send.
 - **Credit safety:** industry leads are excluded from the global "Score, find contacts & write emails" button and from bulk contact lookups, and from the global re-score.
 - API: `GET/POST/PATCH /api/sectors`. Needs `SERPER_API_KEY`.
+
+## Real-data-only mode (`REAL_DATA_ONLY=true`, automatic on Vercel)
+
+Turns every path that could produce made-up output into a clear error instead of a fake result:
+
+| Off in real-data mode | Why |
+|---|---|
+| Contact lookup without a live `HUNTER_API_KEY` | The sample path invents `first.last@domain` addresses. |
+| Email drafting without `GEMINI_API_KEY` | Template emails make generic claims that are not about the company. |
+| "Approve & send" without `RESEND_API_KEY` | A practice send would be recorded as contacted though nothing was emailed. |
+| "Load sample companies" | The samples are fictional. |
+| Starter competitor profiles and the starter market synthesis | They are unverified text; only the names/domains are seeded. Rows scraped without Gemini keep only scraped evidence. |
+| Revenue estimated from headcount (rule-based scoring) | An inference, not a fact. |
+
+**Grounding checks (when Gemini is on):** every firmographic it returns (employees, revenue, HQ country, data warehouse) must come with the exact sentence from the scraped text that states it; the quote must exist in the evidence and itself say the claimed value, otherwise the value is discarded. Every figure in a drafted email must appear in the evidence it was written from (one rewrite, then the draft is refused). Competitor review quotes must appear verbatim in a scraped snippet and case-study links must belong to scraped pages.
+
+**What no check can guarantee:** model-written summaries (competitor strengths/weaknesses, sector tags, wedges, the market synthesis, email wording) are grounded by instructions and spot checks, not proof, and third-party revenue/headcount snippets are estimates. Treat them as AI summaries to verify against the cited sources.
+
+## Login
+
+Every page and API route needs a signed-in session. Only the login page, `/api/auth/*`, and the two cron endpoints (which require `CRON_SECRET` as a Bearer token in production) are public.
+
+Set these in `.env` (and in the Vercel project's environment variables when hosting):
+
+| Variable | Meaning |
+| --- | --- |
+| `AUTH_ALLOWED_EMAILS` | Comma-separated emails allowed in (case-insensitive) |
+| `AUTH_PASSWORD` | The shared password |
+| `AUTH_SECRET` | 32+ random characters that sign the session cookie |
+
+If any of these is missing, login is switched off (it never falls back to a default). Sessions last 7 days; sign out is in the navbar. Wrong guesses are rate-limited (10 per IP and 5 per email per 15 minutes).
+
+### Forgot password (no Resend needed)
+
+"Forgot password?" emails the password to an allowed address using plain SMTP. Add:
+
+```
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=you@gmail.com
+SMTP_PASS=<app password>
+SMTP_FROM="Sortment Pulse <you@gmail.com>"
+```
+
+Any mailbox that allows SMTP works (Gmail or Outlook app password, Zoho, a company mailbox). School or work Google accounts often block app passwords, so use a personal or dedicated mailbox. Until SMTP is set, the page says no email was sent, and in dev the message is printed in the server console. Unknown emails get the same reply as known ones.
+
+Caveats before public hosting: one shared password is weak, and emailing it in plain text is convenient but not secure. Change `AUTH_PASSWORD` to something long, and consider per-user accounts or a reset link later. Rate limits are per server instance.
+
+## Deploying to Vercel
+
+1. **Database.** SQLite files don't persist on serverless, so create a free Postgres database (Neon or Supabase) and copy its connection string (it starts with `postgresql://`; for Neon use the *pooled* one and add `?sslmode=require`). The build detects the `postgres://` URL, switches Prisma to Postgres and creates the tables (`scripts/prisma-provider.js`, `scripts/db-push.js`). Local development keeps using SQLite with no changes.
+2. **Import the repo** in Vercel (Framework: Next.js; defaults are fine).
+3. **Environment variables** (Project → Settings → Environment Variables):
+   - `DATABASE_URL`: the Postgres URL
+   - `AUTH_ALLOWED_EMAILS`, `AUTH_PASSWORD`, `AUTH_SECRET`: login (use a long password and a fresh random secret, not the local ones)
+   - `CRON_SECRET`: any long random string
+   - `GEMINI_API_KEY`, `HUNTER_API_KEY`, `SERPER_API_KEY`: the data sources. Real-data mode is on automatically on Vercel, so without Gemini and Hunter keys drafting and contact lookup refuse instead of inventing anything.
+   - `RESEND_API_KEY` and `RESEND_FROM` if you want "Approve & send" to really send; `SMTP_*` for the forgot-password email; `APP_URL` = your Vercel URL.
+4. **Deploy.** First load starts with an empty database: add companies by website, or run an industry search on the Competitors page.
+
+What changes on Vercel:
+- Industry searches and competitor analyses run after the response is returned (`lib/background.ts`, via Next's `after()`), for up to 300 seconds per run. A bigger search can hit that limit; it is marked "Interrupted" and **Search for more** continues without repeating companies. Pro plans can raise `maxDuration` in the route files.
+- The in-process 6-hour scheduler is off. `vercel.json` schedules two daily crons: `/api/competitors/auto-sync` (it still obeys the Auto-Sync toggle and the 5-day rule) and `/api/cron/daily-batch` (the 100-per-day queue). The Hobby plan allows daily crons only.
+- The 300-second limits need Fluid Compute (on by default for new projects). Without it, Hobby caps functions at 60 seconds.

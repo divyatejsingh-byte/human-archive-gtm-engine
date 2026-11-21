@@ -4,6 +4,8 @@ import { db, parseJSON } from "./db";
 import { geminiJSON, hasGemini } from "./gemini";
 import { hasSerper, serperSearch } from "./serper";
 import { fetchHtml, htmlToText, isValidDomain, randBetween, rootDomain, sleep } from "./scraper";
+import { strictMode } from "./strict";
+import { runInBackground } from "./background";
 import { CATEGORY_LABELS, COMPETITOR_CATEGORIES, STARTER_COMPETITORS, STARTER_SECTORS, STARTER_WHITESPACE } from "../config/competitors-seed";
 
 /** Recurring refresh interval for competitor profiles. */
@@ -19,6 +21,7 @@ const delayRange = (): [number, number] => [Number(process.env.COMPETITOR_DELAY_
 
 /** Seeds the Top 10 starter profiles and the starter whitespace synthesis on first use. */
 export async function ensureCompetitorSeed() {
+  if (strictMode()) return ensureCompetitorSeedStrict();
   if ((await db.competitor.count()) === 0) {
     for (const s of STARTER_COMPETITORS) {
       await db.competitor.create({
@@ -51,6 +54,39 @@ export async function ensureCompetitorSeed() {
       },
     });
   }
+}
+
+/**
+ * Real-data mode: seed only the list of WHO to analyze (name, domain, category). The starter profiles (strengths, weaknesses,
+ * pricing notes, sectors, wedges, scores) and the starter market synthesis are unverified text, so they are not stored as facts.
+ * Any starter content already in the database is cleared. Real content arrives only from a scrape.
+ */
+async function ensureCompetitorSeedStrict() {
+  if ((await db.competitor.count()) === 0) {
+    for (const s of STARTER_COMPETITORS)
+      await db.competitor.create({ data: { name: s.name, domain: s.domain, category: s.category, isSeed: true, analysisSource: "pending" } });
+  }
+  await db.competitor.updateMany({
+    where: { analysisSource: "starter" },
+    data: { analysisSource: "pending", seedNotes: null, targetIcpSummary: null, pricingModelSummary: null, strongPoints: "[]", weakPoints: "[]", scrapedCaseStudies: "[]", reviewQuotes: "[]", sortmentWedge: null, whitespaceScore: null, whitespaceRationale: null, sectorsServed: "[]" },
+  });
+  // Rows scraped without Gemini ("mock") still hold starter text merged with the real scrape. Keep only what was scraped:
+  // review/community signals, case-study links, and the pricing page's own figures. Drop strengths, wedge, ICP, sectors, scores.
+  for (const r of await db.competitor.findMany({ where: { analysisSource: "mock" } })) {
+    const weak = (JSON.parse(r.weakPoints || "[]") as string[]).filter((w) => w.startsWith("Reviewer/community signal:"));
+    const pricing = (r.pricingModelSummary ?? "").match(/Pricing page mentions:.*$/)?.[0] ?? null;
+    const clean = {
+      strongPoints: "[]", weakPoints: JSON.stringify(weak), targetIcpSummary: null, pricingModelSummary: pricing,
+      sortmentWedge: null, whitespaceScore: null, whitespaceRationale: null, sectorsServed: "[]", seedNotes: null,
+    };
+    const dirty = r.strongPoints !== "[]" || r.sortmentWedge !== null || r.targetIcpSummary !== null || r.sectorsServed !== "[]" || r.weakPoints !== clean.weakPoints || r.pricingModelSummary !== pricing;
+    if (dirty) await db.competitor.update({ where: { id: r.id }, data: clean });
+  }
+  const ws = await db.marketWhitespace.findUnique({ where: { id: "singleton" } });
+  const empty = { underservedSegments: "[]", unmetProductGaps: "[]", pricingModelGaps: "[]", recommendedGtmWedges: "[]", summary: "Not synthesized yet. Refresh the competitors first.", source: "none" };
+  if (!ws) await db.marketWhitespace.create({ data: { id: "singleton", ...empty } });
+  else if (ws.source === "starter") await db.marketWhitespace.update({ where: { id: "singleton" }, data: empty });
+  await getSettings();
 }
 
 export async function addCompetitor(input: { name: string; domain: string; category: string; notes?: string }) {
@@ -610,7 +646,8 @@ export async function dueCompetitors() {
 // The background job lives in this Node process, so a "running" row that this process did not start is an orphan
 // (server restarted or crashed mid-run). Kept on globalThis so dev hot-reloads don't forget it.
 const g = globalThis as unknown as { __competitorActiveRun?: string | null };
-const ORPHAN_GRACE_MS = 60_000;
+// On Vercel each request may run on a different instance and jobs can legitimately run up to the function limit, so wait longer.
+const ORPHAN_GRACE_MS = process.env.VERCEL ? 6 * 60_000 : 60_000;
 
 export async function currentRun() {
   const run = await db.competitorRun.findFirst({ orderBy: { startedAt: "desc" } });
@@ -682,7 +719,7 @@ async function beginRun(ids: string[]) {
  */
 export async function startRun(ids: string[], opts: RunOpts) {
   const run = await beginRun(ids);
-  void executeRun(run.id, ids, opts);
+  runInBackground(() => executeRun(run.id, ids, opts));
   return run;
 }
 
@@ -721,7 +758,7 @@ export async function autoSyncIfDue(opts: { force?: boolean; inline?: boolean; b
 
 /** If a prospect's detected tools match a tracked competitor, return that competitor's Sortment wedge. */
 export async function competitorForTools(tools: string[]): Promise<{ name: string; wedge: string } | null> {
-  const comps = await db.competitor.findMany({ where: { sortmentWedge: { not: null } } });
+  const comps = await db.competitor.findMany({ where: { sortmentWedge: { not: null }, ...(strictMode() ? { analysisSource: "gemini" } : {}) } });
   for (const tool of tools) {
     const t = tool.toLowerCase();
     if (t.length < 3 || t === "spreadsheets") continue;

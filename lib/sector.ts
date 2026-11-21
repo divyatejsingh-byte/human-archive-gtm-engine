@@ -4,11 +4,13 @@ import { getIcp, IcpCriteria, normalizeCriteria } from "./icp";
 import { buildSectorIcp, getSectorIcp, nicheByKey } from "./sector-icp";
 import { discoverDomains, isValidDomain, randBetween, rootDomain, scrapeDomain, sleep } from "./scraper";
 import { hasSerper } from "./serper";
+import { runInBackground } from "./background";
 import type { Niche } from "../config/industry-map";
 
 // An industry search runs in this Node process; a "running" row that this process did not start is an orphan (server restarted).
 const g = globalThis as unknown as { __sectorActive?: string | null };
-const ORPHAN_GRACE_MS = 60_000;
+// On Vercel each request may run on a different instance and jobs can legitimately run up to the function limit, so wait longer.
+const ORPHAN_GRACE_MS = process.env.VERCEL ? 6 * 60_000 : 60_000;
 
 const num = (k: string, d: number) => (Number(process.env[k]) > 0 ? Number(process.env[k]) : d);
 export const MAX_PER_SEARCH = 40;
@@ -61,7 +63,8 @@ export async function startSectorSearch(opts: { nicheKey: string; criteria?: Par
   if (!niche) throw new Error("Unknown industry");
   if (!hasSerper()) throw new Error("Searching an industry needs SERPER_API_KEY to discover companies. Add it to .env.");
   await markOrphans();
-  if (g.__sectorActive) throw new Error("Another industry search is already running");
+  // Check the database too: on serverless the running search may live on a different instance.
+  if (g.__sectorActive || (await db.sectorSearch.findFirst({ where: { status: "running" } }))) throw new Error("Another industry search is already running");
 
   const base = await getIcp();
   const existing = await db.sectorSearch.findUnique({ where: { nicheKey: niche.key } });
@@ -73,7 +76,7 @@ export async function startSectorSearch(opts: { nicheKey: string; criteria?: Par
     : await db.sectorSearch.create({ data: { nicheKey: niche.key, ...data } });
 
   g.__sectorActive = niche.key;
-  void runSearch(search.id, niche, criteria, limit);
+  runInBackground(() => runSearch(search.id, niche, criteria, limit));
   return search;
 }
 

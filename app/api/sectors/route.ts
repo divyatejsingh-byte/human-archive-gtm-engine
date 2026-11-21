@@ -11,6 +11,8 @@ export const dynamic = "force-dynamic";
  * GET            -> every industry search (status, counts) + the current ICP's numeric rules (the baseline for new searches)
  * GET ?key=...   -> one industry's page: the search, its scraped companies, and what was skipped
  */
+export const maxDuration = 300;
+
 export async function GET(req: Request) {
   const key = new URL(req.url).searchParams.get("key");
   const searches = await listSectorSearches();

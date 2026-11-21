@@ -3,6 +3,8 @@ import { db, parseJSON } from "./db";
 import { geminiJSON, hasGemini } from "./gemini";
 import { ActiveIcp, getIcp, IcpCriteria } from "./icp";
 import { getSectorIcp } from "./sector-icp";
+import { groundFacts } from "./ground";
+import { strictMode } from "./strict";
 import { reconcileStages } from "./funnel";
 import { detectHq, detectTools, detectWarehouse, estimateLocations, parseEmployees, parseRevenueM } from "./signals";
 import { Facts, MetricResult, Qualification } from "./types";
@@ -25,6 +27,11 @@ const factsSchema = (verticalKeys: string[]) => ({
     revenue_basis: { type: Type.STRING, enum: ["stated", "estimated", "unknown"] },
     has_data_warehouse: { type: Type.STRING, enum: ["yes", "not_detected"] },
     data_warehouse_evidence: { type: Type.STRING },
+    evidence: {
+      type: Type.OBJECT,
+      properties: { employee_count: { type: Type.STRING }, revenue: { type: Type.STRING }, hq_country: { type: Type.STRING }, data_warehouse: { type: Type.STRING } },
+      required: ["employee_count", "revenue", "hq_country", "data_warehouse"],
+    },
     marketing_team_signals: { type: Type.STRING },
     detected_tools: { type: Type.ARRAY, items: { type: Type.STRING } },
     recent_news_summary: { type: Type.STRING },
@@ -36,7 +43,7 @@ const factsSchema = (verticalKeys: string[]) => ({
   },
   required: [
     "company_name", "domain", "vertical", "estimated_locations", "estimated_headcount",
-    "hq_country", "employee_count", "annual_revenue_usd_millions", "revenue_basis", "has_data_warehouse", "data_warehouse_evidence",
+    "hq_country", "employee_count", "annual_revenue_usd_millions", "revenue_basis", "has_data_warehouse", "data_warehouse_evidence", "evidence",
     "marketing_team_signals", "detected_tools", "recent_news_summary", "pain_signals", "leadership",
   ],
 });
@@ -48,6 +55,7 @@ const FACTS_SYSTEM = `You extract neutral, factual company information from scra
 - employee_count: total employees as a number (0 if unknown). Prefer a stated figure; [firmographic] snippets are third-party estimates (use them if nothing better)
 - annual_revenue_usd_millions: annual revenue in USD millions (0 if unknown). revenue_basis: "stated" if the company itself states it, "estimated" if it comes from a third-party estimate in a [firmographic] snippet, else "unknown". Never guess or compute revenue yourself.
 - has_data_warehouse: "yes" ONLY if the text shows evidence of a data warehouse or lakehouse (Snowflake, BigQuery, Redshift, Databricks, Synapse, Teradata, dbt/Fivetran-style stacks, "data warehouse", in job posts, careers or tech-stack text). Otherwise "not_detected" (absence of evidence, not proof). data_warehouse_evidence: the specific technologies/phrases found and where (e.g. "Snowflake, dbt (careers page)"), or "".
+- evidence: for EVERY firmographic you return (employee_count, annual revenue, hq_country, data warehouse), copy the exact sentence or snippet from the scraped evidence that states it, word for word (max 200 characters), into evidence.employee_count / evidence.revenue / evidence.hq_country / evidence.data_warehouse. If you cannot quote a supporting sentence, return 0 / "unknown" / "not_detected" for that value and "" for its quote. A value without a verifiable quote will be discarded.
 - marketing_team_signals: what the text says about marketing staffing (e.g. "two-person marketing team") or "unknown"
 - detected_tools: named software/vendors mentioned (CRMs, vertical software, email tools, spreadsheets)
 - recent_news_summary: one factual sentence on the most relevant recent acquisition/expansion/funding news, or ""
@@ -172,7 +180,7 @@ const MOCK_EVALUATORS: Record<string, (f: Facts, k: IcpCriteria) => { frac: numb
   revenue: (f, k) => {
     const r = f.annual_revenue_usd_millions;
     if (r > 0) return r > k.min_revenue_usd_m ? { frac: 1, reason: `Revenue ~$${r}M (${f.revenue_basis})` } : { frac: 0, reason: `Revenue ~$${r}M is not above $${k.min_revenue_usd_m}M (${f.revenue_basis})` };
-    if (f.employee_count >= k.min_employees) {
+    if (!strictMode() && f.employee_count >= k.min_employees) {
       const est = Math.round(f.employee_count * 0.2); // ~$200k per employee in professional services
       return est > k.min_revenue_usd_m ? { frac: 0.6, reason: `Revenue not stated; ~$${est}M estimated from ${f.employee_count} employees (unverified)` } : { frac: 0.35, reason: `Revenue not stated; ${f.employee_count} employees implies about $${est}M (unverified)` };
     }
@@ -293,6 +301,12 @@ export async function analyzeCompany(companyId: string, opts: { reuseFacts?: boo
       });
     } else {
       facts = mockExtract(company.name, company.domain, company.snapshots, icp, company.customContext);
+    }
+    if (hasGemini()) {
+      // Never trust a model-written number: keep only values whose quoted source sentence really is in the scraped text.
+      const g = groundFacts(facts as Facts & { evidence?: never }, company.snapshots.map((s) => s.text).concat(company.customContext ?? ""));
+      facts = g.facts;
+      if (g.dropped.length) console.warn(`[ground] ${company.domain}: discarded unverifiable ${g.dropped.join(", ")}`);
     }
     facts.domain = company.domain;
     if (hint) facts.vertical = hint;

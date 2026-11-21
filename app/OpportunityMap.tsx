@@ -73,6 +73,7 @@ export default function OpportunityMap({ competitors, onFilterVertical, searches
   onOpenSector?: (key: string) => void;
 }) {
   const niches = useMemo(() => computeMap(competitors), [competitors]);
+  const withSectors = competitors.filter((c) => c.sectorsServed.length > 0).length;
   const [sel, setSel] = useState<string>("");
   const cur = niches.find((n) => n.key === sel) ?? niches[0];
   const open = niches.filter((n) => n.tier === "open");
@@ -97,6 +98,11 @@ export default function OpportunityMap({ competitors, onFilterVertical, searches
         </div>
       </div>
 
+      {withSectors === 0 && (
+        <div className="mt-3 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-700">
+          <b>No competitor data yet.</b> Until the competitors are refreshed (scraped), every industry looks &quot;open&quot; only because nothing is known about who serves it. Don&apos;t read this chart as real until then.
+        </div>
+      )}
       <div className="mt-3 rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-sm text-slate-700">
         <b className="text-cobalt">{open.length} open industries</b> out of {niches.length}; {untapped.length} have <b>no tracked competitor at all</b>:{" "}
         {untapped.slice(0, 6).map((n) => n.label.replace(/ \(.*\)/, "")).join(", ")}{untapped.length > 6 ? ` +${untapped.length - 6} more` : ""}.

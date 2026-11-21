@@ -74,7 +74,7 @@ const verifTone = (v: string) => (v === "valid" ? "green" : v === "accept_all" ?
 
 export default function Home() {
   const [companies, setCompanies] = useState<Company[]>([]);
-  const [status, setStatus] = useState<{ gemini: string; hunter: string; resend: string } | null>(null);
+  const [status, setStatus] = useState<{ gemini: string; hunter: string; resend: string; strict?: boolean } | null>(null);
   const [filter, setFilter] = useState<Filter>("All");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [subject, setSubject] = useState("");
@@ -82,6 +82,7 @@ export default function Home() {
   const [busy, setBusy] = useState<string | null>(null);
   const [toast, setToast] = useState<{ msg: string; err?: boolean } | null>(null);
 
+  const [me, setMe] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("overview");
   const [sectorKey, setSectorKey] = useState<string | null>(null);
   const [sectorMeta, setSectorMeta] = useState<{ baseline: { min_revenue_usd_m: number; min_employees: number; country: string }; serper: boolean; maxPerSearch: number } | null>(null);
@@ -93,6 +94,7 @@ export default function Home() {
 
   const load = useCallback(async () => {
     const [r, q, f] = await Promise.all([fetch("/api/companies", { cache: "no-store" }), fetch("/api/queue", { cache: "no-store" }), fetch("/api/funnel", { cache: "no-store" })]);
+    if (r.status === 401) { window.location.href = "/login"; return; }
     setCompanies((await r.json()).companies);
     setQueue(await q.json());
     setFunnel(await f.json());
@@ -100,6 +102,7 @@ export default function Home() {
   useEffect(() => {
     load();
     fetch("/api/status").then((r) => r.json()).then(setStatus);
+    fetch("/api/auth/me").then((r) => (r.ok ? r.json() : null)).then((j) => j && setMe(j.email)).catch(() => {});
     // Real-time-ish: refresh every 10s while the tab is visible.
     const t = setInterval(() => { if (document.visibilityState === "visible") load().catch(() => {}); }, 10000);
     return () => clearInterval(t);
@@ -222,15 +225,23 @@ export default function Home() {
           </button>
           <button onClick={addToQueue} disabled={!!busy} className="btn-secondary px-4 py-2 text-sm">Add websites to scan</button>
           <button onClick={runBatch} disabled={!!busy} className="btn-secondary px-4 py-2 text-sm">{busy === "batch" ? "Scanning…" : "Scan queued websites"}</button>
-          <button onClick={seed} disabled={!!busy} className="btn-secondary px-4 py-2 text-sm">Load sample companies</button>
+          {!status?.strict && <button onClick={seed} disabled={!!busy} className="btn-secondary px-4 py-2 text-sm">Load sample companies</button>}
           <a href="/api/export" className="btn-secondary px-4 py-2 text-sm">Download approved emails</a>
 
           <div className="ml-auto flex flex-wrap items-center gap-2">
+            {status?.strict && <span className="pill pill-ok" title="Real-data mode is on. Made-up contacts, template emails, fake sends and sample companies are all switched off. Every number must be backed by a quoted source.">Real-data mode</span>}
             {status?.resend !== "live" && status && (
-              <span className="pill pill-warn" title="No email-sending key is set, so 'Approve & send' only records the send. Nothing is actually emailed.">Practice mode: emails are not really sent</span>
+              <span className="pill pill-warn" title={status.strict ? "No Resend key is set, so 'Approve & send' is blocked." : "No email-sending key is set, so 'Approve & send' only records the send. Nothing is actually emailed."}>{status.strict ? "Sending is off: add a Resend key" : "Practice mode: emails are not really sent"}</span>
+            )}
+            {me && (
+              <button
+                onClick={async () => { await fetch("/api/auth/logout", { method: "POST" }); window.location.href = "/login"; }}
+                className="rounded-full border border-slate-300 px-3 py-1.5 text-sm font-medium text-ink hover:bg-slate-100"
+                title={`Signed in as ${me}`}
+              >Sign out</button>
             )}
             <details className="group relative">
-              <summary className="cursor-pointer list-none rounded-full border border-slate-300 px-3 py-1.5 text-sm font-medium text-ink hover:bg-slate-100">Status <span className="text-slate-400 group-open:hidden">▾</span><span className="hidden text-slate-400 group-open:inline">▴</span></summary>
+              <summary className="cursor-pointer list-none rounded-full border border-slate-300 px-3 py-1.5 text-sm font-medium text-ink hover:bg-slate-100">Status<span className="text-slate-400 group-open:hidden">▾</span><span className="hidden text-slate-400 group-open:inline">▴</span></summary>
               <div className="absolute right-0 z-40 mt-2 w-80 rounded-2xl border bg-white p-4 text-sm shadow-lg">
                 <div className="eyebrow mb-2">What&apos;s switched on</div>
                 {status && (
@@ -319,7 +330,7 @@ export default function Home() {
           </div>
           <div className="flex-1 overflow-auto">
             {!companies.length ? (
-              <EmptyArt title="No companies yet" hint="Load the sample companies, or add a website to scan, to see how this works." />
+              <EmptyArt title="No companies yet" hint={status?.strict ? "Add a website to scan, or search an industry on the Competitors page." : "Load the sample companies, or add a website to scan, to see how this works."} />
             ) : (
               <table className="w-full text-left text-sm">
                 <thead className="sticky top-0 bg-slate-50 text-xs uppercase text-slate-500">

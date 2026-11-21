@@ -13,6 +13,8 @@ export const dynamic = "force-dynamic";
  *  due+auto -> the tab's on-load stale check: same, but only if Auto-Sync is on.
  * Returns immediately; poll GET /api/competitors for progress.
  */
+export const maxDuration = 300;
+
 export async function POST(req: Request) {
   const { ids, all, due, auto } = (await req.json().catch(() => ({}))) as { ids?: string[]; all?: boolean; due?: boolean; auto?: boolean };
   await ensureCompetitorSeed();
