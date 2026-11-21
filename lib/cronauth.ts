@@ -26,14 +26,14 @@ export async function authorizeCron(req: Request): Promise<"cron" | "session" | 
 }
 
 /** Fire the next chunk without waiting for it to finish (the target answers 202 right away and works in the background). */
-export async function chainNext(req: Request, depth: number, maxDepth = 300): Promise<boolean> {
+export async function chainNext(req: Request, depth: number, maxDepth = 300, path?: string): Promise<boolean> {
   if (depth >= maxDepth) return false;
   const url = new URL(req.url);
   const base = process.env.APP_URL?.replace(/\/$/, "") || url.origin;
   const headers: Record<string, string> = { "x-chain-depth": String(depth + 1) };
   if (process.env.CRON_SECRET) headers["x-cron-secret"] = process.env.CRON_SECRET;
   try {
-    const res = await fetch(`${base}${url.pathname}?chunk=1`, { method: "POST", headers, signal: AbortSignal.timeout(8000) });
+    const res = await fetch(`${base}${path ?? `${url.pathname}?chunk=1`}`, { method: "POST", headers, signal: AbortSignal.timeout(8000) });
     return res.status < 400;
   } catch (e) {
     console.warn(`[chain] could not start the next chunk: ${(e as Error).message}`);

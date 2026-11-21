@@ -7,7 +7,9 @@ function isPublic(p: string) {
     p === "/login" ||
     p.startsWith("/api/auth/") ||
     p.startsWith("/api/cron/") ||
-    p === "/api/competitors/auto-sync"
+    p === "/api/competitors/auto-sync" ||
+    p === "/api/events/auto-sync" || // own CRON_SECRET / session check
+    p === "/api/events/calendar.ics" // own secret-token check (calendar apps cannot sign in)
   );
 }
 

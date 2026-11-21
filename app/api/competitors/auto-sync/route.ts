@@ -36,6 +36,8 @@ async function handle(req: Request) {
       const r = await autoSyncIfDue({ inline: true, force: who === "session", maxCompetitors: CHUNK_COMPETITORS(), budgetMs: CHUNK_BUDGET_MS() });
       const more = "remaining" in r && typeof r.remaining === "number" && r.remaining > 0;
       const chained = who === "cron" && more ? await chainNext(req, depth, 40) : false;
+      // Once the competitors are caught up, the same daily cron also wakes the weekly Events Calendar sync (Hobby allows only 2 cron jobs).
+      if (who === "cron" && !more) await chainNext(req, 0, 20, "/api/events/auto-sync?chunk=1");
       return { ...r, chained };
     };
     if (q.get("wait") === "1") return NextResponse.json({ ...(await work()), mode: "chunk" });

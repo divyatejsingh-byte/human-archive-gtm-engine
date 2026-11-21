@@ -13,7 +13,14 @@ const DELAY: () => [number, number] = () => [num("BATCH_DELAY_MIN_MS", 2000), nu
 const MAX_ATTEMPTS = 3;
 
 /** Add domains to the queue. Strict dedupe: each domain is queued at most once, ever. */
-export async function enqueueDomains(input: string[]) {
+/** Attach a reason-to-reach-out to a company's analyst context (the drafter uses it as the primary hook). Never duplicated. */
+async function addHook(companyId: string, hook: string) {
+  const c = await db.company.findUnique({ where: { id: companyId }, select: { customContext: true } });
+  if (!c || (c.customContext ?? "").includes(hook)) return;
+  await db.company.update({ where: { id: companyId }, data: { customContext: c.customContext ? `${hook}. ${c.customContext}` : hook } });
+}
+
+export async function enqueueDomains(input: string[], opts: { hook?: string } = {}) {
   const added: string[] = [];
   const skipped: { domain: string; reason: string }[] = [];
   const seen = new Set<string>();
@@ -23,10 +30,21 @@ export async function enqueueDomains(input: string[]) {
     if (!isValidDomain(domain)) { skipped.push({ domain: raw, reason: "invalid domain" }); continue; }
     if (seen.has(domain)) { skipped.push({ domain, reason: "duplicate in request" }); continue; }
     seen.add(domain);
-    if (await db.scrapeQueue.findUnique({ where: { domain } })) { skipped.push({ domain, reason: "already queued/processed" }); continue; }
+    const queued = await db.scrapeQueue.findUnique({ where: { domain } });
     const company = await db.company.findUnique({ where: { domain } });
-    if (company?.analyzedAt) { skipped.push({ domain, reason: "company already analyzed" }); continue; }
-    await db.scrapeQueue.create({ data: { domain, companyId: company?.id ?? null } });
+    if (queued) {
+      // Already known: never scanned again. The new reason to reach out is still attached (free).
+      if (opts.hook && company) await addHook(company.id, opts.hook);
+      if (opts.hook && !company && !queued.hook) await db.scrapeQueue.update({ where: { id: queued.id }, data: { hook: opts.hook } });
+      skipped.push({ domain, reason: opts.hook ? "already known: not scanned again, event note added" : "already queued/processed" });
+      continue;
+    }
+    if (company?.analyzedAt) {
+      if (opts.hook) await addHook(company.id, opts.hook);
+      skipped.push({ domain, reason: opts.hook ? "already known: not scanned again, event note added" : "company already analyzed" });
+      continue;
+    }
+    await db.scrapeQueue.create({ data: { domain, companyId: company?.id ?? null, hook: opts.hook ?? null } });
     added.push(domain);
   }
   return { added, skipped };
@@ -82,13 +100,14 @@ async function setStatus(id: string, status: string, extra: Record<string, unkno
 }
 
 /** scrape → parse → (icp >= threshold only) enrich → draft. Each stage skips work that's already done. */
-async function processItem(item: { id: string; domain: string; attempts: number }, delayMs: [number, number] = DELAY()) {
+async function processItem(item: { id: string; domain: string; attempts: number; hook?: string | null }, delayMs: [number, number] = DELAY()) {
   try {
     const scraped = await scrapeDomain(item.domain, { delayMs });
     if (!scraped.ok || !scraped.companyId) throw new Error("Scrape produced no pages (site unreachable or blocked)");
     const companyId = scraped.companyId;
     await db.scrapeQueue.update({ where: { id: item.id }, data: { companyId } });
 
+    if (item.hook) await addHook(companyId, item.hook); // e.g. "Attending/Exhibiting at X (City, ST)": the drafter's primary hook
     let company = await db.company.findUniqueOrThrow({ where: { id: companyId } });
     if (!company.analyzedAt) {
       await analyzeCompany(companyId);

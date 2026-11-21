@@ -11,12 +11,7 @@ const STEPS = [
   { n: "3", title: "You approve, then it sends", body: "Nothing goes out until you have read and approved it. Emails to addresses we couldn't verify are blocked.", tint: "bg-[#FFF1A8]" },
 ];
 
-const INDUSTRIES = [
-  { label: "Accounting", keys: ["accounting"], blurb: "CPA firms and roll-ups with client lists split across offices, TaxDome, Karbon and spreadsheets.", tint: "bg-[#E3D7FF]" },
-  { label: "Taxation", keys: ["taxation"], blurb: "Tax preparation and advisory firms whose clients go quiet between filing seasons.", tint: "bg-[#C8F2DC]" },
-  { label: "Legal", keys: ["legal"], blurb: "Law firms with leads and past clients spread across Clio, intake tools and email.", tint: "bg-[#FFF1A8]" },
-  { label: "Compliance", keys: ["compliance"], blurb: "Filing and regulatory services losing customers to abandoned sign-ups and missed renewals.", tint: "bg-[#FFD8C2]" },
-];
+const TINTS = ["bg-[#E3D7FF]", "bg-[#C8F2DC]", "bg-[#FFF1A8]", "bg-[#FFD8C2]"];
 
 /** The "what counts as a fit" pills, built from the saved ICP so they always match what the app really uses. */
 const criteriaList = (icp: IcpView) => [
@@ -112,15 +107,26 @@ export default function Landing({ funnel, companies, onOpenDashboard, onAdd, onF
           </div>
 
           <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {INDUSTRIES.map((v) => {
-              const mine = companies.filter((c) => c.vertical && v.keys.includes(c.vertical));
+            {icp.industries.map((v, n) => {
+              // Everything on the card comes from the saved ICP and the live lead list, so editing the ICP changes these cards with no code edit.
+              const mine = companies.filter((c) => c.vertical === v.key);
               const good = mine.filter((c) => c.stage !== "scraped").length;
+              const watched = icp.criteria.legacy_tools_watched;
+              const seen = new Map<string, number>();
+              for (const c of mine) for (const t of c.detectedTools) { const w = watched.find((x) => x.toLowerCase() === t.toLowerCase()); if (w) seen.set(w, (seen.get(w) ?? 0) + 1); }
               return (
-                <div key={v.label} className={`flex flex-col rounded-3xl p-6 ${v.tint}`}>
+                <div key={v.key} className={`flex flex-col rounded-3xl p-6 ${TINTS[n % TINTS.length]}`}>
                   <h3 className="text-xl">{v.label}</h3>
-                  <p className="mt-2 flex-1 text-sm leading-relaxed text-body">{v.blurb}</p>
+                  <p className="mt-2 flex-1 text-sm leading-relaxed text-body">{v.blurb || `${v.label} firms that fit your ICP.`}</p>
                   <div className="mt-4 text-sm text-ink"><b>{mine.length}</b> found · <b>{good}</b> good fit</div>
-                  <button onClick={() => onFilterVertical(v.label, v.keys)} className="mt-3 self-start rounded-full bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-slate-700">See these companies →</button>
+                  {watched.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1" title="Legacy tools watched in your ICP. Highlighted ones were found in this industry's leads.">
+                      {watched.slice(0, 8).map((t) => (
+                        <span key={t} className={`rounded-full border px-2 py-0.5 text-[11px] ${seen.has(t) ? "border-ink bg-ink text-white" : "border-black/15 text-slate-600"}`}>{t}{seen.has(t) ? ` · ${seen.get(t)}` : ""}</span>
+                      ))}
+                    </div>
+                  )}
+                  <button onClick={() => onFilterVertical(v.label, [v.key])} className="mt-3 self-start rounded-full bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-slate-700">Filter Leads →</button>
                 </div>
               );
             })}

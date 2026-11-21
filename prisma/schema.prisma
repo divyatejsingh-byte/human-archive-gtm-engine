@@ -147,6 +147,7 @@ model ScrapeQueue {
   notBefore DateTime? // retry backoff gate
   claimedAt DateTime?
   runId     String? // discovery run that found this domain (null = added by hand)
+  hook      String? // why this company is scanned (e.g. "Attending/Exhibiting at X (City, ST)"); becomes the drafter's primary hook
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
@@ -311,4 +312,42 @@ model DiscoveryQuery {
   createdAt DateTime @default(now())
 
   @@map("discovery_queries")
+}
+
+// ---- Events Calendar: industry events found with Google Search grounding, matched to the ICP industries ----
+model IndustryEvent {
+  id                 String    @id @default(cuid())
+  dedupeKey          String    @unique // normalized title + start date: the same event is stored once
+  title              String
+  vertical           String // an ICP industry key
+  eventType          String    @map("event_type") // flagship_conference | regional_seminar | pe_rollup_forum | meetup
+  startDate          DateTime  @map("start_date")
+  endDate            DateTime? @map("end_date")
+  city               String
+  state              String
+  isVirtual          Boolean   @default(false) @map("is_virtual")
+  organizer          String
+  registrationUrl    String    @map("registration_url")
+  sourceUrl          String    @map("source_url")
+  icpFitScore        Int       @map("icp_fit_score") // 0-100
+  targetPersonas     String    @map("target_personas")
+  recommendedPlay    String    @map("recommended_play")
+  competitorsPresent String    @default("[]") @map("competitors_present") // JSON: tracked competitors named on the event page
+  status             String    @default("discovered") // discovered | shortlisted | attending | dismissed
+  lastSyncedAt       DateTime  @map("last_synced_at")
+  createdAt          DateTime  @default(now())
+
+  @@index([startDate])
+  @@map("industry_events")
+}
+
+// One row per ICP industry: when its events were last searched (drives the weekly one-industry-per-call sync).
+model EventSyncState {
+  vertical     String   @id
+  lastSyncedAt DateTime
+  found        Int      @default(0)
+  saved        Int      @default(0)
+  note         String?
+
+  @@map("event_sync_state")
 }

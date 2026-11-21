@@ -264,3 +264,16 @@ Notes:
 - An ICP saved before this version that still has the old, untouched 4-criterion scoring set is upgraded automatically; one you edited is left exactly as it is.
 - Industry searches (Competitors page) can still override revenue, headcount and country for one industry; exclusions, tools and keywords always follow the live ICP.
 - The app has no Events Calendar, so there is nothing to wire it to.
+
+## Events Calendar and the live Home cards
+
+**Events Calendar tab.** Finds upcoming industry events for the industries in your saved ICP (national conferences and association summits, PE roll-up forums, regional seminars, meetups) over the next 6 months.
+- **Search:** one ICP industry per call, using Gemini with Google Search grounding and your discovery keywords. It uses no Serper or Hunter credits.
+- **Guardrails (an event is kept only if all hold):** Google marked the answer line as backed by search results; the event's web address is on a site Google actually cited; that page loads and mentions the event's name; the date is real, in the future and within the window. Events are de-duplicated by normalized title + start date, and a status you set (shortlisted, attending, dismissed) survives re-syncs. The "fit score" (0-100), personas and recommended play are computed from your live ICP, not written by the model.
+- **Competitors:** a tracked competitor is tagged only when it is named on the event's own page (so "named on the page", not proof it sponsors).
+- **Sync:** **Sync Events Now** walks through the industries one call at a time. Weekly, the daily competitor-sync cron also wakes the events sync (Vercel Hobby allows only 2 cron jobs), which searches one industry per call and chains to the next while any industry is more than 7 days old.
+- **Views:** monthly calendar or upcoming timeline, filter by industry, event type and status; each card has Shortlist, Mark Attending and Dismiss.
+- **Seed Pre-Event Outbound:** paste the domains of firms attending or exhibiting. They go into the normal scan queue (scored first, contacts only for good fits) with "Attending/Exhibiting at {Event} ({City}, {State})" as the drafter's primary hook. A company you already have is never scanned again; the event note is just added to it.
+- **Calendar feed:** **Subscribe in Google Calendar / Outlook** copies `/api/events/calendar.ics?token=...`, a live feed of shortlisted and attending events (place, registration link, fit score and play in each description). It needs no sign-in because calendar apps cannot sign in, so the token is the secret: keep the link private (changing `AUTH_SECRET` invalidates it).
+
+**Home page industry cards** come from the saved ICP's target industries, so adding or removing an industry in **ICP & Matrix Config** changes them with no code edit. Each shows the live lead count and good-fit count for that industry, the legacy tools you watch (tools found in that industry's leads are highlighted with a count), and **Filter Leads** to open the list for that industry.
