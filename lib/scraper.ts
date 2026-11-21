@@ -2,6 +2,7 @@ import * as cheerio from "cheerio";
 import { db } from "./db";
 import { hasSerper, serperSearch } from "./serper";
 import { countOpenRoles, detectTools, estimateLocations } from "./signals";
+import { extractBrandName } from "./brand";
 
 const USER_AGENTS = [
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
@@ -179,9 +180,9 @@ export async function scrapeDomain(rawDomain: string, opts: ScrapeOptions = {}):
         if (group.kind === "home") break; // homepage unreachable: don't hammer alternates
         continue;
       }
-      const { text, title } = htmlToText(html);
+      const { text } = htmlToText(html);
       if (text.length < 80) continue;
-      if (group.kind === "home" && title) name = title.split(/[|\-–—:]/)[0].trim() || domain;
+      if (group.kind === "home") name = extractBrandName(html, domain).name; // JSON-LD > og:site_name > title segment matching the domain > domain stem
       snaps.push({ url, kind: group.kind, text });
       break; // first path that works for this page kind
     }

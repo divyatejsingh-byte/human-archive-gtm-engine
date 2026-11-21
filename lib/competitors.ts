@@ -735,7 +735,7 @@ export async function runInline(ids: string[], opts: RunOpts) {
  *  - respects the Auto-Sync toggle unless `force` (the manual "Sync Due Now" button)
  *  - `inline` awaits the work within `budgetMs` (cron endpoints); otherwise it runs in the background
  */
-export async function autoSyncIfDue(opts: { force?: boolean; inline?: boolean; budgetMs?: number } = {}) {
+export async function autoSyncIfDue(opts: { force?: boolean; inline?: boolean; budgetMs?: number; maxCompetitors?: number } = {}) {
   await ensureCompetitorSeed();
   const settings = await getSettings();
   await db.competitorSettings.update({ where: { id: "singleton" }, data: { lastCheckAt: new Date() } });
@@ -743,10 +743,14 @@ export async function autoSyncIfDue(opts: { force?: boolean; inline?: boolean; b
   const due = await dueCompetitors();
   if (!due.length) return { started: false as const, reason: "Nothing is due", due: 0 };
   if ((await currentRun())?.status === "running") return { started: false as const, reason: "A run is already in progress", due: due.length };
-  const ids = due.map((d) => d.id);
+  const all = due.map((d) => d.id);
+  // Chunk mode: only the first N due competitors this call; the rest stay due (a failed one waits out its 1-day retry gate, so every call makes progress).
+  const ids = opts.maxCompetitors ? all.slice(0, opts.maxCompetitors) : all;
+  const remaining = all.length - ids.length;
   if (opts.inline) {
-    const r = await runInline(ids, { synthesize: true, budgetMs: opts.budgetMs ?? 240_000 });
-    return { started: true as const, inline: true as const, due: ids.length, ...r };
+    // The cross-competitor whitespace synthesis runs once, on the call that handles the last due competitors.
+    const r = await runInline(ids, { synthesize: remaining === 0, budgetMs: opts.budgetMs ?? 240_000 });
+    return { started: true as const, inline: true as const, due: all.length, remaining, ...r };
   }
   const run = await startRun(ids, { synthesize: true });
   return { started: true as const, inline: false as const, due: ids.length, runId: run.id };

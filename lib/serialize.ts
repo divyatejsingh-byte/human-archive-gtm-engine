@@ -28,6 +28,7 @@ export async function listCompanies(where?: Prisma.CompanyWhereInput) {
     employeeCount: c.employeeCount,
     revenueUsdM: c.revenueUsdM,
     revenueBasis: c.revenueBasis,
+    grounded: parseJSON<{ grounding?: Record<string, { quote: string; sources: { title: string; uri: string }[] }> } | null>(c.facts, null)?.grounding ?? null,
     hasDataWarehouse: c.hasDataWarehouse,
     dataWarehouseNote: c.dataWarehouseNote,
     stage: c.stage,

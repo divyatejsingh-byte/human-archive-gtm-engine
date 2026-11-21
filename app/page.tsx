@@ -33,6 +33,7 @@ export interface Company {
   scoreBreakdown: Breakdown | null; painSignals: string[]; hunterEnrichedAt: string | null;
   analyzedAt: string | null;
   hqCountry: string | null; employeeCount: number | null; revenueUsdM: number | null; revenueBasis: string | null;
+  grounded: Record<string, { quote: string; sources: { title: string; uri: string }[] }> | null;
   hasDataWarehouse: string | null; dataWarehouseNote: string | null;
   source: string; customContext: string | null; manuallyQualified: boolean;
   sectorKey: string | null;
@@ -71,6 +72,15 @@ function Badge({ children, tone }: { children: React.ReactNode; tone: "green" | 
 }
 const scoreTone = (s: number | null) => (s == null ? "gray" : s >= 70 ? "green" : s >= 50 ? "amber" : "red");
 const verifTone = (v: string) => (v === "valid" ? "green" : v === "accept_all" ? "amber" : v === "invalid" ? "red" : "gray");
+
+function GroundedBadge({ g }: { g: { quote: string; sources: { title: string; uri: string }[] } }) {
+  const names = [...new Set(g.sources.map((s) => s.title).filter(Boolean))].slice(0, 3).join(", ");
+  return (
+    <a href={g.sources[0]?.uri} target="_blank" rel="noreferrer" title={`Found by Google Search, not stated on the company website.
+"${g.quote}"
+Sources: ${names || "see link"}`} className="ml-1 inline-flex items-center rounded-full border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700 no-underline">Google-grounded</a>
+  );
+}
 
 export default function Home() {
   const [companies, setCompanies] = useState<Company[]>([]);
@@ -154,8 +164,13 @@ export default function Home() {
     const r = await post("enqueue", "/api/queue", { domains: txt });
     if (r.ok) { setToast({ msg: `Queued ${r.data.added.length}; skipped ${r.data.skipped.length} (${r.data.skipped.map((s: { reason: string }) => s.reason).join(", ") || "none"})` }); await load(); }
   }
+  // One small step (a couple of sites) that always finishes quickly: press again until nothing is waiting.
+  async function stepBatch() {
+    const r = await call("step", "/api/cron/daily-batch?chunk=1&wait=1", { method: "POST" });
+    if (r.ok) { setToast({ msg: `Step done: ${r.data.job.processed} processed so far today, ${r.data.job.failed} failed, ${r.data.queued} still waiting${r.data.hasMore ? ". Press Step again for the next ones." : "."}` }); await load(); }
+  }
   async function runBatch() {
-    const r = await call("batch", "/api/cron/daily-batch", { method: "POST" });
+    const r = await call("batch", "/api/cron/daily-batch?full=1", { method: "POST" });
     if (r.ok) { setToast({ msg: `Batch run: ${r.data.job.processed} processed, ${r.data.job.failed} failed, ${r.data.queued} still queued` }); await load(); }
   }
   const onMark: OnMark = async (companyId, action: MarkAction, payload) => {
@@ -225,6 +240,7 @@ export default function Home() {
           </button>
           <button onClick={addToQueue} disabled={!!busy} className="btn-secondary px-4 py-2 text-sm">Add websites to scan</button>
           <button onClick={runBatch} disabled={!!busy} className="btn-secondary px-4 py-2 text-sm">{busy === "batch" ? "Scanning…" : "Scan queued websites"}</button>
+          <button onClick={stepBatch} disabled={!!busy} className="btn-secondary px-4 py-2 text-sm" title="Scans the next 2 waiting websites only, so it always finishes quickly. Press it again for the next 2.">{busy === "step" ? "Stepping…" : "Step batch manually"}</button>
           {!status?.strict && <button onClick={seed} disabled={!!busy} className="btn-secondary px-4 py-2 text-sm">Load sample companies</button>}
           <a href="/api/export" className="btn-secondary px-4 py-2 text-sm">Download approved emails</a>
 
@@ -423,13 +439,13 @@ export default function Home() {
                       <dt className="text-slate-500">Data warehouse</dt>
                       <dd><DwBadge has={selected.hasDataWarehouse} note={selected.dataWarehouseNote} long /><span className="ml-1.5 text-slate-400">highlight only, not scored</span></dd>
                       <dt className="text-slate-500">HQ</dt>
-                      <dd>{selected.hqCountry ? <span className={selected.hqCountry === "US" ? "text-emerald-600" : "font-medium text-rose-600"}>{selected.hqCountry === "US" ? "United States" : selected.hqCountry}</span> : "unknown"}</dd>
+                      <dd>{selected.hqCountry ? <span className={selected.hqCountry === "US" ? "text-emerald-600" : "font-medium text-rose-600"}>{selected.hqCountry === "US" ? "United States" : selected.hqCountry}</span> : "unknown"} {selected.grounded?.hq_country && <GroundedBadge g={selected.grounded.hq_country} />}</dd>
                       <dt className="text-slate-500">Employees</dt>
-                      <dd><span className={selected.employeeCount == null ? "" : selected.employeeCount >= 50 ? "text-emerald-600" : "font-medium text-rose-600"}>{selected.employeeCount?.toLocaleString("en-US") ?? "unknown"}</span>{selected.employeeCount != null && <span className="text-slate-400"> (ICP: 50+)</span>}</dd>
+                      <dd><span className={selected.employeeCount == null ? "" : selected.employeeCount >= 50 ? "text-emerald-600" : "font-medium text-rose-600"}>{selected.employeeCount?.toLocaleString("en-US") ?? "unknown"}</span>{selected.employeeCount != null && <span className="text-slate-400"> (ICP: 50+)</span>} {selected.grounded?.employee_count && <GroundedBadge g={selected.grounded.employee_count} />}</dd>
                       <dt className="text-slate-500">Revenue</dt>
                       <dd>
                         <span className={selected.revenueUsdM == null ? "" : selected.revenueUsdM > 20 ? "text-emerald-600" : "font-medium text-rose-600"}>{fmtRevenue(selected.revenueUsdM)}</span>
-                        <span className="text-slate-400">{selected.revenueUsdM == null ? " (not stated: unverified)" : selected.revenueBasis === "estimated" ? " (third-party estimate)" : " (stated)"} · ICP: over $20M</span>
+                        <span className="text-slate-400">{selected.revenueUsdM == null ? " (not stated: unverified)" : selected.revenueBasis === "estimated" ? " (third-party estimate)" : " (stated)"} · ICP: over $20M</span> {selected.grounded?.revenue && <GroundedBadge g={selected.grounded.revenue} />}
                       </dd>
                       <dt className="text-slate-500">Locations</dt><dd>{selected.estimatedLocations ?? "unknown"}</dd>
                       <dt className="text-slate-500">Marketing team</dt><dd>{selected.marketingTeamSize ?? "unknown"}</dd>

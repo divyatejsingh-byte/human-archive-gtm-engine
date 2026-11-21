@@ -10,7 +10,8 @@
     "scrape": "tsx scripts/scraper.ts",
     "worker": "tsx scripts/worker.ts",
     "typecheck": "tsc --noEmit",
-    "postinstall": "node scripts/prisma-provider.js --soft && prisma generate"
+    "postinstall": "node scripts/prisma-provider.js --soft && prisma generate",
+    "smoke": "tsx scripts/smoke-test.ts"
   },
   "dependencies": {
     "@google/genai": "^1.0.0",

@@ -24,6 +24,8 @@ export interface Facts {
   recent_news_summary: string;
   pain_signals: string[];
   leadership: { name: string; title: string }[];
+  /** Values filled from Google Search grounding (not stated on the website): the quote and the pages that back each one. */
+  grounding?: Partial<Record<"employee_count" | "revenue" | "hq_country", { quote: string; sources: { title: string; uri: string }[] }>>;
 }
 
 export interface MetricResult {

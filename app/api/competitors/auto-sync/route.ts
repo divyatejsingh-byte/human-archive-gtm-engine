@@ -1,22 +1,46 @@
 import { NextResponse } from "next/server";
+import { after } from "next/server";
 import { autoSyncIfDue } from "@/lib/competitors";
+import { authorizeCron, chainNext } from "@/lib/cronauth";
 
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
 
+const CHUNK_COMPETITORS = () => (Number(process.env.COMPETITOR_CHUNK_ITEMS) > 0 ? Number(process.env.COMPETITOR_CHUNK_ITEMS) : 1);
+const CHUNK_BUDGET_MS = () => (Number(process.env.COMPETITOR_CHUNK_BUDGET_MS) > 0 ? Number(process.env.COMPETITOR_CHUNK_BUDGET_MS) : 50_000);
+
 /**
- * Cron-friendly 5-day sync. Point Vercel Cron / an external scheduler at this (GET or POST), e.g. daily.
- * Finds competitors never analyzed or last analyzed >= 5 days ago, refreshes them sequentially (2-5 s delays),
- * appends newly found review snippets without deleting verified ones, re-synthesizes market whitespace if anything
- * changed, and sets next_sync_at = now + 5 days. Time-boxed (~240 s) and resumable: competitors it didn't reach stay due.
- * Respects the Auto-Sync toggle. Auth: if CRON_SECRET is set, send `Authorization: Bearer <secret>`; required in production.
+ * Cron-friendly 5-day sync, in two modes:
+ *
+ *  CHUNK (default on Vercel, or ?chunk=1): refreshes only COMPETITOR_CHUNK_ITEMS (default 1) due competitor per call, so each call
+ *    stays short. A cron/chained call answers 202 at once, works in the background and, if more competitors are still due,
+ *    triggers the next chunk itself. The cross-competitor whitespace synthesis runs once, after the last one.
+ *    A signed-in user with ?wait=1 advances exactly one step and gets the result.
+ *
+ *  FULL (?full=1, or local): all due competitors in one time-boxed (~240 s) run, as before.
+ *
+ * Respects the Auto-Sync toggle. Auth: `Authorization: Bearer <CRON_SECRET>`, `x-cron-secret`, or a signed-in session.
  */
 async function handle(req: Request) {
-  const secret = process.env.CRON_SECRET;
-  if (secret ? req.headers.get("authorization") !== `Bearer ${secret}` : process.env.NODE_ENV === "production")
-    return NextResponse.json({ error: "Unauthorized (set CRON_SECRET and send it as a Bearer token)" }, { status: 401 });
+  const who = await authorizeCron(req);
+  if (!who) return NextResponse.json({ error: "Unauthorized (sign in, or send CRON_SECRET as a Bearer token)" }, { status: 401 });
+
+  const q = new URL(req.url).searchParams;
+  const chunk = q.get("chunk") === "1" || (!!process.env.VERCEL && q.get("full") !== "1");
   try {
-    return NextResponse.json(await autoSyncIfDue({ inline: true }));
+    if (!chunk) return NextResponse.json(await autoSyncIfDue({ inline: true }));
+
+    const depth = Number(req.headers.get("x-chain-depth") ?? 0) || 0;
+    const work = async () => {
+      // A signed-in person pressing the step button works even when Auto-Sync is off (like "Sync Due Now").
+      const r = await autoSyncIfDue({ inline: true, force: who === "session", maxCompetitors: CHUNK_COMPETITORS(), budgetMs: CHUNK_BUDGET_MS() });
+      const more = "remaining" in r && typeof r.remaining === "number" && r.remaining > 0;
+      const chained = who === "cron" && more ? await chainNext(req, depth, 40) : false;
+      return { ...r, chained };
+    };
+    if (q.get("wait") === "1") return NextResponse.json({ ...(await work()), mode: "chunk" });
+    after(() => work().catch((e) => console.error("[auto-sync chunk] failed:", (e as Error).message)));
+    return NextResponse.json({ accepted: true, mode: "chunk", chainDepth: depth }, { status: 202 });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 });
   }

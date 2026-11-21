@@ -27,3 +27,27 @@ export async function geminiJSON<T>(opts: {
   if (!text) throw new Error("Gemini returned an empty response");
   return JSON.parse(text) as T;
 }
+
+export interface GroundedSource { title: string; uri: string }
+export interface GroundedAnswer {
+  text: string;
+  sources: GroundedSource[];
+  /** Answer fragments Google marked as backed by search results, with the indexes (into `sources`) that back them. */
+  supports: { text: string; sourceIdx: number[] }[];
+}
+
+/**
+ * Gemini with Google Search grounding. Structured output can't be combined with the search tool, so the answer is free text
+ * and the caller must verify it against `supports` (never trust ungrounded text).
+ */
+export async function geminiGrounded(opts: { system: string; prompt: string }): Promise<GroundedAnswer> {
+  const res = await ai().models.generateContent({
+    model: GEMINI_MODEL(),
+    contents: opts.prompt,
+    config: { systemInstruction: opts.system, tools: [{ googleSearch: {} }], temperature: 0 },
+  });
+  const gm = res.candidates?.[0]?.groundingMetadata;
+  const sources = (gm?.groundingChunks ?? []).map((c) => ({ title: c.web?.title ?? "", uri: c.web?.uri ?? "" }));
+  const supports = (gm?.groundingSupports ?? []).map((s) => ({ text: s.segment?.text ?? "", sourceIdx: s.groundingChunkIndices ?? [] }));
+  return { text: res.text ?? "", sources, supports };
+}

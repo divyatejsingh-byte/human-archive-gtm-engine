@@ -4,6 +4,8 @@ import { geminiJSON, hasGemini } from "./gemini";
 import { ActiveIcp, getIcp, IcpCriteria } from "./icp";
 import { getSectorIcp } from "./sector-icp";
 import { groundFacts } from "./ground";
+import { groundedFirmographics, groundedSnapshotText, GroundedFirmo } from "./firmographics";
+import { resolveCompanyName } from "./brand";
 import { strictMode } from "./strict";
 import { reconcileStages } from "./funnel";
 import { detectHq, detectTools, detectWarehouse, estimateLocations, parseEmployees, parseRevenueM } from "./signals";
@@ -49,6 +51,7 @@ const factsSchema = (verticalKeys: string[]) => ({
 });
 
 const FACTS_SYSTEM = `You extract neutral, factual company information from scraped website text and news headlines. Do NOT judge fit, score, or recommend anything. Use ONLY evidence in the text; never invent. Use 0 for unknown numbers and "unknown" for unknown strings.
+- company_name: the canonical brand name of the company that owns the given domain (e.g. withum.com -> "Withum"). Never use a generic tagline or service list (like "Advisory, Tax and Audit Services") as company_name; resolve the brand name that matches the domain.
 - estimated_locations: number of offices/locations/branches/clinics (0 if unknown)
 - estimated_headcount: e.g. "310 employees" or "unknown"
 - hq_country: "US" if headquartered in the United States (state or US city), otherwise the country name, or "unknown"
@@ -67,7 +70,7 @@ function buildFactsPrompt(domain: string, snaps: { kind: string; url: string; te
   const verts = icp.target_verticals.map((v) => `- ${v.key}: ${v.label}`).join("\n");
   const extra = custom ? `\n\nAnalyst-provided context (trusted; treat as true and use it for news/pain/team facts where relevant):\n${custom}` : "";
   const h = hint ? `\nThe analyst states the vertical is "${hint}"; use it unless the evidence clearly contradicts it.` : "";
-  return `Company domain: ${domain}\n\nClassify "vertical" as exactly one of:\n${verts}\n(use "other" if none fits)${h}${extra}\n\nScraped evidence:\n${body}`;
+  return `Company domain: ${domain}\nThe company_name must be the brand that owns ${domain}, not a tagline or a list of services.\n\nClassify "vertical" as exactly one of:\n${verts}\n(use "other" if none fits)${h}${extra}\n\nScraped evidence:\n${body}`;
 }
 
 /** Deterministic fallback used when GEMINI_API_KEY is not set. */
@@ -278,6 +281,59 @@ export async function evaluateFacts(facts: Facts, icp: ActiveIcp): Promise<{ q: 
 
 /* ------------------------------------------------------------------ */
 
+const needsFirmographics = (f: Facts) => !(f.employee_count > 0) || !(f.annual_revenue_usd_millions > 0) || !f.hq_country || f.hq_country === "unknown";
+
+/**
+ * The website rarely states headcount, revenue or HQ. For the missing ones only, ask Gemini with Google Search grounding.
+ * A value is kept only if Google cites sources for it and its quote really states it (see lib/firmographics.ts); otherwise it
+ * stays unknown. The search runs ONCE per company: the result (even "nothing found") is saved as a snapshot and never repeated.
+ */
+async function fillFromGoogleSearch(company: { id: string; name: string; domain: string }, facts: Facts): Promise<Facts> {
+  const prior = await db.snapshot.findFirst({ where: { companyId: company.id, kind: "grounded" } });
+  let g: GroundedFirmo | null = null;
+  if (!prior) {
+    try {
+      g = await groundedFirmographics(facts.company_name || company.name, company.domain);
+      await db.snapshot.create({
+        data: { companyId: company.id, url: g.sources[0]?.uri || `google-search:${company.domain}`, kind: "grounded", text: groundedSnapshotText(g), tools: "[]" },
+      });
+    } catch (e) {
+      console.warn(`[grounding] ${company.domain}: Google Search lookup failed (${(e as Error).message}); firmographics stay unknown`);
+      return facts; // not saved, so a later analysis may try again
+    }
+  } else {
+    // Already searched before: reuse what was verified then (stored on the previous facts), never search again.
+    const old = parseJSON<Facts | null>((await db.company.findUnique({ where: { id: company.id }, select: { facts: true } }))?.facts ?? null, null);
+    if (old?.grounding) {
+      const o = old.grounding;
+      g = {
+        searched: true, sources: [],
+        employee_count: o.employee_count && old.employee_count > 0 ? { value: old.employee_count, ...o.employee_count } : undefined,
+        revenue_usd_m: o.revenue && old.annual_revenue_usd_millions > 0 ? { value: old.annual_revenue_usd_millions, ...o.revenue } : undefined,
+        hq_country: o.hq_country && old.hq_country && old.hq_country !== "unknown" ? { value: old.hq_country, ...o.hq_country } : undefined,
+      };
+    }
+  }
+  if (!g) return facts;
+  const out: Facts = { ...facts, grounding: { ...(facts.grounding ?? {}) } };
+  if (!(out.employee_count > 0) && g.employee_count) {
+    out.employee_count = g.employee_count.value;
+    out.estimated_headcount = `${g.employee_count.value.toLocaleString("en-US")} employees`;
+    out.grounding!.employee_count = { quote: g.employee_count.quote, sources: g.employee_count.sources };
+  }
+  if (!(out.annual_revenue_usd_millions > 0) && g.revenue_usd_m) {
+    out.annual_revenue_usd_millions = g.revenue_usd_m.value;
+    out.revenue_basis = "estimated"; // third-party figure cited by Google Search, not stated by the company
+    out.grounding!.revenue = { quote: g.revenue_usd_m.quote, sources: g.revenue_usd_m.sources };
+  }
+  if ((!out.hq_country || out.hq_country === "unknown") && g.hq_country) {
+    out.hq_country = g.hq_country.value;
+    out.grounding!.hq_country = { quote: g.hq_country.quote, sources: g.hq_country.sources };
+  }
+  if (!Object.keys(out.grounding!).length) delete out.grounding;
+  return out;
+}
+
 export async function analyzeCompany(companyId: string, opts: { reuseFacts?: boolean; icp?: ActiveIcp } = {}) {
   const company = await db.company.findUniqueOrThrow({ where: { id: companyId }, include: { snapshots: true } });
   // Leads found by an industry search are scored against that search's ICP (current ICP with the industry swapped).
@@ -309,6 +365,8 @@ export async function analyzeCompany(companyId: string, opts: { reuseFacts?: boo
       if (g.dropped.length) console.warn(`[ground] ${company.domain}: discarded unverifiable ${g.dropped.join(", ")}`);
     }
     facts.domain = company.domain;
+    facts.company_name = resolveCompanyName(facts.company_name, company.name, company.domain);
+    if (hasGemini() && needsFirmographics(facts)) facts = await fillFromGoogleSearch(company, facts);
     if (hint) facts.vertical = hint;
     facts.leadership ??= [];
     facts.pain_signals ??= [];
@@ -323,7 +381,7 @@ export async function analyzeCompany(companyId: string, opts: { reuseFacts?: boo
   await db.company.update({
     where: { id: companyId },
     data: {
-      name: facts.company_name || company.name,
+      name: resolveCompanyName(facts.company_name, company.name, company.domain),
       facts: JSON.stringify(facts),
       vertical: facts.vertical,
       estimatedLocations: Math.round(facts.estimated_locations) || null,

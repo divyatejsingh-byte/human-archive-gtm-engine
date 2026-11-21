@@ -52,9 +52,10 @@ async function getJob() {
 let claimLock: Promise<unknown> = Promise.resolve();
 
 /** Atomically claim the next eligible queued item, honoring the daily cap. Serialized so 3 workers never double-claim. */
-function claimNext(jobId: string, limit: number, deadline: number) {
+function claimNext(jobId: string, limit: number, deadline: number, cap?: { max: number; n: number }) {
   const run = async () => {
     if (Date.now() > deadline) return null;
+    if (cap && cap.n >= cap.max) return null; // chunk mode: this invocation handles at most `max` items
     const now = new Date();
     const eligible = { status: "queued", OR: [{ notBefore: null }, { notBefore: { lte: now } }] };
     const claimedToday = await db.scrapeQueue.count({ where: { jobId } });
@@ -68,6 +69,7 @@ function claimNext(jobId: string, limit: number, deadline: number) {
       where: { id: next.id, status: "queued" },
       data: { status: "scraping", jobId, claimedAt: now, attempts: { increment: 1 } },
     });
+    if (won.count && cap) cap.n++;
     return won.count ? { ...next, attempts: next.attempts + 1 } : null;
   };
   const p = claimLock.then(run, run);
@@ -80,9 +82,9 @@ async function setStatus(id: string, status: string, extra: Record<string, unkno
 }
 
 /** scrape → parse → (icp >= threshold only) enrich → draft. Each stage skips work that's already done. */
-async function processItem(item: { id: string; domain: string; attempts: number }) {
+async function processItem(item: { id: string; domain: string; attempts: number }, delayMs: [number, number] = DELAY()) {
   try {
-    const scraped = await scrapeDomain(item.domain, { delayMs: DELAY() });
+    const scraped = await scrapeDomain(item.domain, { delayMs });
     if (!scraped.ok || !scraped.companyId) throw new Error("Scrape produced no pages (site unreachable or blocked)");
     const companyId = scraped.companyId;
     await db.scrapeQueue.update({ where: { id: item.id }, data: { companyId } });
@@ -119,7 +121,12 @@ async function processItem(item: { id: string; domain: string; attempts: number 
  * Process queued domains for up to `budgetMs`, `CONCURRENCY` at a time, never exceeding today's daily cap.
  * Time-boxed and resumable: call it repeatedly (cron every few minutes) and it picks up where it left off.
  */
-export async function runBatch(opts: { budgetMs?: number } = {}) {
+/** Chunk mode (serverless): a few items per call, with shorter polite pauses so one call finishes in well under a minute. */
+export const CHUNK_ITEMS = () => num("BATCH_CHUNK_ITEMS", 2);
+export const CHUNK_BUDGET_MS = () => num("BATCH_CHUNK_BUDGET_MS", 40_000);
+export const CHUNK_DELAY = (): [number, number] => [num("BATCH_CHUNK_DELAY_MIN_MS", 400), num("BATCH_CHUNK_DELAY_MAX_MS", 1200)];
+
+export async function runBatch(opts: { budgetMs?: number; maxItems?: number; delayMs?: [number, number] } = {}) {
   const started = Date.now();
   const deadline = started + (opts.budgetMs ?? num("BATCH_BUDGET_MS", 200_000));
   const job = await getJob();
@@ -129,21 +136,24 @@ export async function runBatch(opts: { budgetMs?: number } = {}) {
     data: { status: "queued" },
   });
 
+  const cap = opts.maxItems ? { max: opts.maxItems, n: 0 } : undefined;
+  const workers = cap ? Math.min(CONCURRENCY(), cap.max) : CONCURRENCY();
   const worker = async (n: number) => {
     await sleep(n * randBetween(300, 1200)); // stagger worker start
     for (;;) {
-      const item = await claimNext(job.id, job.dailyLimit, deadline);
+      const item = await claimNext(job.id, job.dailyLimit, deadline, cap);
       if (!item) return;
-      await processItem(item);
+      await processItem(item, opts.delayMs ?? DELAY());
     }
   };
-  await Promise.all(Array.from({ length: CONCURRENCY() }, (_, i) => worker(i)));
+  await Promise.all(Array.from({ length: workers }, (_, i) => worker(i)));
 
   const mine = await db.scrapeQueue.groupBy({ by: ["status"], where: { jobId: job.id }, _count: { _all: true } });
   const c = (s: string[]) => mine.filter((m) => s.includes(m.status)).reduce((a, m) => a + m._count._all, 0);
   const claimed = c(["queued", "scraping", "parsed", "enriched", "ready_for_review", "failed"]);
   const waiting = await db.scrapeQueue.count({ where: { status: "queued" } });
   const capReached = claimed >= job.dailyLimit;
+  const claimable = await db.scrapeQueue.count({ where: { status: "queued", OR: [{ notBefore: null }, { notBefore: { lte: new Date() } }] } });
   const done = waiting === 0 || capReached;
   const updated = await db.batchJob.update({
     where: { id: job.id },
@@ -155,5 +165,5 @@ export async function runBatch(opts: { budgetMs?: number } = {}) {
       finishedAt: done ? new Date() : null,
     },
   });
-  return { job: updated, queued: waiting, capReached, elapsedMs: Date.now() - started, timeBoxed: Date.now() >= deadline };
+  return { job: updated, queued: waiting, capReached, hasMore: claimable > 0 && !capReached, elapsedMs: Date.now() - started, timeBoxed: Date.now() >= deadline };
 }

@@ -211,3 +211,18 @@ What changes on Vercel:
 - Industry searches and competitor analyses run after the response is returned (`lib/background.ts`, via Next's `after()`), for up to 300 seconds per run. A bigger search can hit that limit; it is marked "Interrupted" and **Search for more** continues without repeating companies. Pro plans can raise `maxDuration` in the route files.
 - The in-process 6-hour scheduler is off. `vercel.json` schedules two daily crons: `/api/competitors/auto-sync` (it still obeys the Auto-Sync toggle and the 5-day rule) and `/api/cron/daily-batch` (the 100-per-day queue). The Hobby plan allows daily crons only.
 - The 300-second limits need Fluid Compute (on by default for new projects). Without it, Hobby caps functions at 60 seconds.
+
+## Chunked jobs, grounded figures and the smoke test
+
+**Company names.** The scraper resolves the brand in this order: JSON-LD `Organization`/`WebSite` name, then `og:site_name`, then a `<title>` segment that matches the domain (generic words like "Advisory", "Tax", "Home" are discarded), then the domain stem (`withum.com` becomes "Withum"). Gemini is told the same rule, and a generic name it returns is replaced by the scraped brand (`lib/brand.ts`).
+
+**Missing revenue, headcount, HQ.** If the website does not state them, one Google-Search-grounded Gemini lookup runs per company (`lib/firmographics.ts`). A figure is kept only when Google cites sources for that line and its quote actually contains the number; otherwise it stays "unknown". Kept figures show a "Google-grounded" badge with the quote and source pages, are labelled as third-party estimates (revenue is `estimated`), and are saved as a snapshot so the same company is never searched twice. Different sources give different headcounts, so check a figure before quoting it in outreach.
+
+**Chunked, self-chaining batches** (default on Vercel, or add `?chunk=1`):
+- `/api/cron/daily-batch` scans `BATCH_CHUNK_ITEMS` (default 2) queued sites per call; `/api/competitors/auto-sync` refreshes `COMPETITOR_CHUNK_ITEMS` (default 1) due competitor per call.
+- A call from Vercel Cron (Bearer `CRON_SECRET`) or from a previous chunk (`x-cron-secret`) answers 202 straight away, does its chunk in the background and, if more work is waiting, calls the next chunk itself. It stops at an empty queue, the daily cap, or retry-delayed items.
+- **Step batch manually** (Workbench toolbar) advances exactly one chunk and reports the result, so a long queue can be worked through with a few clicks even without cron. **Scan queued websites** still runs the full time-boxed pass (`?full=1`).
+- Those endpoints now also accept a signed-in session, so the buttons work on Vercel where `CRON_SECRET` is otherwise required.
+- A chunk finishes in roughly 15-40 seconds depending on how slow the target site is (pauses inside a chunk are about 1 second instead of 2-5).
+
+**Smoke test (zero credits):** `npm run smoke` (same as `npx tsx scripts/smoke-test.ts`). It uses a throwaway database, blanks the Serper key, runs Hunter in test mode, and checks that withum.com resolves to "Withum" with cited HQ and headcount, that the whitespace synthesis over the 10 competitors completes, and that the Hunter lookup runs without spending live credits. It does use Gemini.
