@@ -100,6 +100,7 @@ export default function EventsTab({ setToast, onQueued }: { setToast: (t: { msg:
   const [status, setStatus] = useState("all");
   const [month, setMonth] = useState(() => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)); });
   const [picked, setPicked] = useState<string | null>(null);
+  const [hideVirtual, setHideVirtual] = useState(false);
   const [syncing, setSyncing] = useState<string | null>(null);
   const [seed, setSeed] = useState<Ev | null>(null);
 
@@ -117,7 +118,7 @@ export default function EventsTab({ setToast, onQueued }: { setToast: (t: { msg:
 
   async function syncNow() {
     const since = new Date().toISOString(); // every industry not searched since this moment is due, so each press-step moves to the next one
-    let saved = 0, updated = 0;
+    let saved = 0, updated = 0, tidyRemoved = 0, tidyMerged = 0;
     const dropped: Record<string, number> = {};
     try {
       for (let i = 0; i < 12; i++) {
@@ -126,12 +127,13 @@ export default function EventsTab({ setToast, onQueued }: { setToast: (t: { msg:
         const d = await r.json().catch(() => ({}));
         if (!r.ok) { setToast({ msg: d.error || "Event sync failed", err: true }); return; }
         if (d.skipped) { setToast({ msg: d.skipped, err: true }); return; }
+        tidyRemoved += d.tidied?.removed ?? 0; tidyMerged += d.tidied?.merged ?? 0;
         for (const s of d.synced ?? []) { saved += s.saved; updated += s.updated; for (const [k, v] of Object.entries(s.dropped as Record<string, number>)) dropped[k] = (dropped[k] ?? 0) + v; }
         await load();
         if (!d.remaining) break;
       }
       const why = Object.entries(dropped).map(([k, v]) => `${v} ${k}`).join("; ");
-      setToast({ msg: `${saved} new event${saved === 1 ? "" : "s"}, ${updated} refreshed.${why ? ` Not kept: ${why}.` : ""}` });
+      setToast({ msg: `${saved} new event${saved === 1 ? "" : "s"}, ${updated} merged into existing.${tidyRemoved || tidyMerged ? ` Cleaned up: ${tidyRemoved} weak removed, ${tidyMerged} duplicates merged.` : ""}${why ? ` Not kept: ${why}.` : ""}` });
     } finally { setSyncing(null); await load(); }
   }
 
@@ -140,6 +142,12 @@ export default function EventsTab({ setToast, onQueued }: { setToast: (t: { msg:
     try { await navigator.clipboard.writeText(data.icsUrl); setToast({ msg: "Calendar link copied. In Google Calendar: Other calendars, From URL. In Outlook: Add calendar, Subscribe from web." }); }
     catch { window.prompt("Copy this calendar link:", data.icsUrl); }
   }
+
+  // In-person events first (then by date); "Hide Virtual" removes the virtual ones.
+  const shown = useMemo(
+    () => (data?.events ?? []).filter((e) => !(hideVirtual && e.isVirtual)).sort((a, b) => Number(a.isVirtual) - Number(b.isVirtual) || a.startDate.localeCompare(b.startDate)),
+    [data, hideVirtual],
+  );
 
   // Month grid
   const cells = useMemo(() => {
@@ -154,15 +162,15 @@ export default function EventsTab({ setToast, onQueued }: { setToast: (t: { msg:
   }, [month]);
   const byDay = useMemo(() => {
     const m = new Map<string, Ev[]>();
-    for (const e of data?.events ?? []) {
+    for (const e of shown) {
       const s = new Date(e.startDate).getTime();
       const end = e.endDate ? Math.min(new Date(e.endDate).getTime(), s + 13 * DAY) : s;
       for (let t = s; t <= end; t += DAY) { const k = new Date(t).toISOString().slice(0, 10); (m.get(k) ?? m.set(k, []).get(k)!).push(e); }
     }
     return m;
-  }, [data]);
+  }, [shown]);
 
-  const sel = picked ? data?.events.find((e) => e.id === picked) : null;
+  const sel = picked ? shown.find((e) => e.id === picked) : null;
   const sel2 = "w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500";
 
   return (
@@ -199,22 +207,23 @@ export default function EventsTab({ setToast, onQueued }: { setToast: (t: { msg:
               <option value="all">All (hides dismissed)</option><option value="discovered">Discovered</option><option value="shortlisted">Shortlisted</option><option value="attending">Attending</option><option value="dismissed">Dismissed</option>
             </select>
           </label>
-          <div className="ml-auto text-xs text-slate-500">{data ? `${data.events.length} shown · ${data.counts.shortlisted ?? 0} shortlisted · ${data.counts.attending ?? 0} attending` : ""}</div>
+          <button onClick={() => setHideVirtual(!hideVirtual)} aria-pressed={hideVirtual} title="In-person events are always listed first. Turn this on to hide virtual-only events." className={`rounded-full border px-3 py-2 text-xs font-medium transition ${hideVirtual ? "border-indigo-300 bg-indigo-50 text-indigo-700" : "bg-white text-slate-600 hover:bg-slate-50"}`}>{hideVirtual ? "✓ Virtual hidden" : "Hide Virtual"}</button>
+          <div className="ml-auto text-xs text-slate-500">{data ? `${shown.length} shown · ${data.counts.shortlisted ?? 0} shortlisted · ${data.counts.attending ?? 0} attending` : ""}</div>
         </div>
 
-        {data && data.events.length === 0 && (
+        {data && shown.length === 0 && (
           <div className="rounded-2xl border border-dashed bg-white p-8 text-center text-sm text-slate-600">
-            No events here yet. Press <b>Sync Events Now</b> to search for upcoming events in your ICP industries (it uses Gemini with Google Search; no Serper or Hunter credits).
+            {hideVirtual && (data?.events.length ?? 0) > 0 ? "Only virtual events match these filters. Turn off Hide Virtual to see them." : <>No events here yet. Press <b>Sync Events Now</b> to search for upcoming events in your ICP industries (it uses Gemini with Google Search; no Serper or Hunter credits).</>}
           </div>
         )}
 
-        {data && data.events.length > 0 && view === "timeline" && (
+        {data && shown.length > 0 && view === "timeline" && (
           <div className="space-y-3">
-            {data.events.map((e) => <EventCard key={e.id} e={e} industries={data.industries} onStatus={setEventStatus} onSeed={setSeed} />)}
+            {shown.map((e) => <EventCard key={e.id} e={e} industries={data.industries} onStatus={setEventStatus} onSeed={setSeed} />)}
           </div>
         )}
 
-        {data && view === "calendar" && data.events.length > 0 && (
+        {data && view === "calendar" && shown.length > 0 && (
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <button onClick={() => setMonth(new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() - 1, 1)))} className="btn-secondary px-3 py-1.5 text-sm">← Previous</button>
