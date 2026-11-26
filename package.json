@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "postinstall": "node scripts/prisma-provider.js --soft && prisma generate",
     "smoke": "tsx scripts/smoke-test.ts",
-    "deploy:vercel": "node scripts/deploy-vercel.js"
+    "deploy:vercel": "node scripts/deploy-vercel.js",
+    "test:partners": "tsx scripts/test-partners.ts"
   },
   "dependencies": {
     "@google/genai": "^1.0.0",

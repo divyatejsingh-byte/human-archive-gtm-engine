@@ -204,6 +204,7 @@ Caveats before public hosting: one shared password is weak, and emailing it in p
    - `AUTH_ALLOWED_EMAILS`, `AUTH_PASSWORD`, `AUTH_SECRET`: login (use a long password and a fresh random secret, not the local ones)
    - `CRON_SECRET`: any long random string
    - `GEMINI_API_KEY`, `HUNTER_API_KEY`, `SERPER_API_KEY`: the data sources. Real-data mode is on automatically on Vercel, so without Gemini and Hunter keys drafting and contact lookup refuse instead of inventing anything.
+   - `APOLLO_API_KEY` (optional): the fallback for "Get Email & Phone" when Hunter's free credits run out. See *Channel Partners* below.
    - `RESEND_API_KEY` and `RESEND_FROM` if you want "Approve & send" to really send; `SMTP_*` for the forgot-password email; `APP_URL` = your Vercel URL.
 4. **Deploy.** First load starts with an empty database: add companies by website, or run an industry search on the Competitors page.
 
@@ -284,3 +285,23 @@ Notes:
 - *In-person first:* the search asks for in-person US conferences, annual summits, trade shows and regional PE or association forums with a physical city and state. In-person events without a city and state are dropped, and virtual-only events are capped at 20% of what is saved. The tab lists in-person events first and has a **Hide Virtual** pill.
 - *Housekeeping:* every sync first removes events nobody has touched (status "discovered") that have a generic address or no city and state, and merges duplicates. Shortlisted and attending events are never removed.
 - Which events appear still varies from run to run, because it depends on what Google returns and which event pages load.
+
+## Channel Partners and "Get Email & Phone"
+
+The **Channel Partners** tab finds US agencies, MarTech/RevOps consultancies and data-warehouse implementation partners that serve the industries in your ICP, scores them, and drafts a co-sell email you approve before anything is sent.
+
+Contact details are fetched in three stages so credits are only spent when you decide to:
+
+1. **Discover and scan: no Hunter or Apollo credits.** Gemini reads the agency's `/`, `/about`, `/team`, `/leadership` and `/contact` pages and extracts the decision-maker's name, title and any public phone. A name is kept only when the page quotes it, and the title must be a partner-level title written on the site (`lib/partner-leadership.ts`, `validateLeadership` in `lib/partner-logic.ts`). Nothing is guessed.
+2. **Get Email & Phone: on click only** (one agency, or "Get Email & Phone for qualified" for up to 5 at a time; the same waterfall powers `POST /api/companies/[id]/enrich` for Direct Leads). It runs `lib/enrichment-waterfall.ts`:
+   - **Hunter first.** Email Finder when a name was scraped, otherwise Domain Search filtered by leadership titles. The email's verification status and any phone are saved.
+   - **Apollo automatically second**, when Hunter has no credits left (HTTP 429/402, "insufficient credits", `requests.searches.available = 0`) or returned no email or phone. People Match with `reveal_phone_number` (polled a few times for the phone), or People Search when no name is known. Needs `APOLLO_API_KEY`.
+   - **Once per provider per company.** `hunterLookupDone` and `apolloLookupDone` are saved, and a second click makes zero calls. When Hunter reports it is out of credits the state is remembered (`ProviderState`) until its reset date, so later lookups go straight to Apollo.
+   - Each saved value records its source (`enrichmentSource`, `phoneSource`: hunter / apollo / website).
+3. **Approve and send.** The co-sell draft stays behind the Human-in-the-Loop approval gate; Resend is only called after a person approves.
+
+The header pill shows `Hunter Free Credits Active` or `Hunter Exhausted → Apollo Fallback Active`. Agencies need a score of 60 or more to be looked up.
+
+API: `GET /api/partners`, `POST /api/partners/discover`, `POST /api/partners/step`, `POST /api/partners/action`, `POST /api/partners/send`, `POST /api/partners/[id]/enrich`, `POST /api/partners/enrich` (bulk).
+
+Tests: `npm run test:partners` (mocked Gemini, Hunter and Apollo; no real credits are spent).

@@ -5,7 +5,7 @@ import { STAGE_META } from "./Dashboard";
 import { FlowIllustration, StepArt } from "./Visuals";
 import { geoLabel, headcountText, revenueText, useIcp, type IcpView } from "./icp-context";
 
-export type LandingTarget = "dashboard" | "workbench" | "competitors" | "events" | "config";
+export type LandingTarget = "dashboard" | "workbench" | "competitors" | "events" | "partners" | "config";
 
 const STEPS = [
   { n: "1", title: "Discover and score", body: "One click finds new firms with Hunter, Google and Gemini search, skips every company we already know, reads each firm's own website, and scores it on your editable ICP.", tint: "bg-[#E3D7FF]" },
@@ -40,6 +40,14 @@ const FEATURES: { eyebrow: string; title: string; body: string; points: string[]
     points: ["Live calendar feed for Google Calendar and Outlook", "Shortlist, attend or dismiss, and see competitors named on the page", "Seed pre-event outbound to the firms attending in one click"],
     cta: "Open the Events Calendar",
     go: "events",
+  },
+  {
+    eyebrow: "Channel partners",
+    title: "Agencies that can co-sell Sortment",
+    body: "Finds US marketing agencies, RevOps and MarTech consultancies, data warehouse partners and fractional CMOs already serving your ICP industries, and scores each one from its own website.",
+    points: ["Decision-maker name and title read from the agency's own site, no credits spent", "Get Email & Phone on click: Hunter first, Apollo automatically when Hunter runs out", "A co-sell email you approve before it goes out"],
+    cta: "Open Channel Partners",
+    go: "partners",
   },
   {
     eyebrow: "Competitor intelligence",

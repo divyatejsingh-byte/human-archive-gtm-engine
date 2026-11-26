@@ -44,6 +44,9 @@ model Company {
   pocName            String?
   pocTitle           String?
   pocEmail           String?
+  pocPhone           String? // from the Hunter-to-Apollo "Get Email & Phone" waterfall
+  phoneSource        String? // hunter | apollo
+  apolloLookupDone   Boolean    @default(false)
   hunterEnrichedAt   DateTime? // set once Hunter has been called for this domain: never call again (credit dedupe)
   rejected           Boolean    @default(false) // manual human rejection
   analyzedAt         DateTime?
@@ -350,4 +353,62 @@ model EventSyncState {
   note         String?
 
   @@map("event_sync_state")
+}
+
+// Remembers when a paid data provider ran out of free credits, so we stop calling it until its cycle resets.
+model ProviderState {
+  provider       String    @id // hunter | apollo
+  exhaustedUntil DateTime?
+  note           String?
+  checkedAt      DateTime?
+  available      Int? // last known remaining searches (Hunter)
+
+  @@map("provider_state")
+}
+
+// ---- Channel Partners & Agencies: found, scanned and scored separately from direct leads (brand dedupe spans both) ----
+model ChannelPartner {
+  id                String    @id @default(cuid())
+  name              String
+  domain            String    @unique // normalized root brand domain
+  city              String?
+  state             String?
+  country           String?
+  partnerType       String    @default("vertical_marketing_agency") // vertical_marketing_agency | revops_martech_consultancy | warehouse_data_partner | fractional_cmo_firm
+  servedVerticals   String    @default("[]") // JSON: ICP industry keys this agency shows it serves
+  techEcosystems    String    @default("[]") // JSON: ecosystems named on its own site (Snowflake, HubSpot, Clio...)
+  estimatedHeadcount Int?
+  partnerFitScore   Int?      // 0-100; null until scanned
+  fitRationale      String?
+  scoreBreakdown    String?   // JSON [{id,name,points,max,reason}]
+  evidenceUrls      String    @default("[]")
+  pocName           String?   // decision-maker read from the agency's own website (never guessed)
+  pocFirstName      String?
+  pocLastName       String?
+  pocTitle          String?
+  pocEmail          String?   // filled only when you press "Get Email & Phone"
+  emailStatus       String?   // valid | accept_all | invalid | unknown
+  pocPhone          String?
+  phoneSource       String?   // website | hunter | apollo
+  enrichmentSource  String    @default("none") // website | hunter | apollo | none (where the email, or else the name, came from)
+  hunterLookupDone  Boolean   @default(false) // Hunter is charged at most once per partner
+  apolloLookupDone  Boolean   @default(false) // Apollo is charged at most once per partner
+  draftSubject      String?
+  draftBody         String?
+  status            String    @default("discovered") // discovered | qualified | approved_to_send | contacted | partner_active | rejected
+  scanState         String    @default("queued") // queued | scanned | failed
+  scanAttempts      Int       @default(0)
+  lastError         String?
+  foundBy           String?   // hunter_discover | serper | gemini_search | manual
+  runId             String?
+  approvedAt        DateTime?
+  sentAt            DateTime?
+  sendMode          String?
+  resendId          String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([status])
+  @@index([runId])
+  @@map("channel_partners")
 }

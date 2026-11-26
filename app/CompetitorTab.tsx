@@ -168,9 +168,47 @@ export default function CompetitorTab({ setToast, onFilterVertical, onOpenSector
     await fetch("/api/competitors/settings", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ autoSyncEnabled: !data.sync.autoSyncEnabled }) });
     await load();
   }
-  async function syncDueNow() {
-    const d = await post("/api/competitors/analyze", { due: true });
-    if (d) setToast({ msg: d.started ? `Syncing ${d.due} competitor(s) due for refresh…` : `Nothing started: ${d.reason}` });
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const isDueNow = (c: { lastAnalyzedAt: string | null }) => !c.lastAnalyzedAt || Date.now() - new Date(c.lastAnalyzedAt).getTime() >= (data?.sync.intervalDays ?? 5) * 86_400_000;
+
+  /**
+   * Analyze competitors ONE AT A TIME, each as its own short background job, then build the market summary. A single job for all ten is cut
+   * off by the host's time limit (about 5 minutes), so a long list is walked through here instead. Keep this page open until it finishes.
+   */
+  async function runSequential(list: { id: string; name: string }[], label: string) {
+    if (!list.length) { setToast({ msg: "Nothing to analyze." }); return; }
+    setBusy(true);
+    let done = 0, failed = 0;
+    try {
+      for (const [i, c] of list.entries()) {
+        setToast({ msg: `${label}: ${i + 1} of ${list.length}, ${c.name}… (keep this page open)` });
+        let started = false;
+        for (let attempt = 0; attempt < 2 && !started; attempt++) {
+          const r = await fetch("/api/competitors/analyze", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids: [c.id] }) });
+          if (r.ok) started = true;
+          else if (r.status === 409) { for (let t = 0; t < 100; t++) { await sleep(3000); const x = await (await fetch("/api/competitors", { cache: "no-store" })).json(); if (x.run?.status !== "running") break; } }
+          else break;
+        }
+        if (!started) { failed++; continue; }
+        for (let t = 0; t < 100; t++) {
+          await sleep(3000);
+          const x = await (await fetch("/api/competitors", { cache: "no-store" })).json();
+          if (x.run?.status !== "running") { if (x.run?.status === "completed") done++; else failed++; break; }
+        }
+        await load();
+      }
+      setToast({ msg: "Combining what we learned into the market gaps…" });
+      const w = await fetch("/api/competitors/whitespace", { method: "POST" });
+      const wd = await w.json().catch(() => ({}));
+      setToast({ msg: `Analyzed ${done} of ${list.length}${failed ? ` (${failed} failed, you can re-scrape those)` : ""}. ${w.ok ? (wd.skipped ?? "Market gaps updated.") : "Market gaps could not be updated."}`, err: failed > 0 && done === 0 });
+    } finally {
+      setBusy(false);
+      await load();
+    }
+  }
+  function syncDueNow() {
+    const due = (data?.competitors ?? []).filter(isDueNow);
+    return runSequential(due, "Refreshing");
   }
 
   async function post(url: string, body?: unknown, okMsg?: string) {
@@ -183,7 +221,12 @@ export default function CompetitorTab({ setToast, onFilterVertical, onOpenSector
     await load();
     return d;
   }
-  const runAll = () => post("/api/competitors/analyze", { all: true }, "Full Top 10 analysis started. Pages are fetched one at a time with 2-5s delays, so expect several minutes.");
+  // Everything not analyzed in the last 5 days; if all are fresh, re-run all of them.
+  const runAll = () => {
+    const all = data?.competitors ?? [];
+    const due = all.filter(isDueNow);
+    return runSequential(due.length ? due : all, due.length ? "Analyzing" : "Re-analyzing");
+  };
   const rescrape = (id: string) => post("/api/competitors/analyze", { ids: [id] }, "Re-scrape started");
   async function resynth() {
     const d = await post("/api/competitors/whitespace");

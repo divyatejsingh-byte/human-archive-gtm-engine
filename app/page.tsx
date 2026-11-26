@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import ConfigTab from "./ConfigTab";
 import EventsTab from "./EventsTab";
+import PartnersTab from "./PartnersTab";
 import { DEFAULT_VIEW, IcpContext, inHeadcount, inRevenue, money, type IcpView } from "./icp-context";
 import AddCompanyModal from "./AddCompanyModal";
 import CompetitorTab from "./CompetitorTab";
@@ -49,9 +50,9 @@ export interface Company {
 }
 type Filter = "All" | "Good fit" | "Has contact" | "Needs review" | "Approved" | "Sent";
 const FILTERS: Filter[] = ["All", "Good fit", "Has contact", "Needs review", "Approved", "Sent"];
-type Tab = "overview" | "dashboard" | "workbench" | "competitors" | "events" | "config" | "sector";
+type Tab = "overview" | "dashboard" | "workbench" | "competitors" | "events" | "partners" | "config" | "sector";
 const TABS: readonly (readonly [Tab, string])[] = [
-  ["overview", "Home"], ["dashboard", "Pipeline"], ["workbench", "Review & Send"], ["competitors", "Competitors"], ["events", "Events Calendar"], ["config", "ICP & Matrix Config"],
+  ["overview", "Home"], ["dashboard", "Pipeline"], ["workbench", "Review & Send"], ["competitors", "Competitors"], ["events", "Events Calendar"], ["partners", "Channel Partners"], ["config", "ICP & Matrix Config"],
 ];
 const isQuarantined =(s?: string | null) => !s || s === "invalid" || s === "unknown";
 
@@ -333,6 +334,7 @@ export default function Home() {
           onOpenCompany={(id) => { setVerticalFilter(null); setSelectedId(id); setFilter("All"); setTab("workbench"); }} />
       )}
       {tab === "events" && <EventsTab setToast={setToast} onQueued={load} />}
+      {tab === "partners" && <PartnersTab setToast={setToast} />}
       {tab === "config" && <ConfigTab onRequalified={load} onSaved={loadIcp} setToast={setToast} />}
       {tab === "competitors" && (
         <CompetitorTab setToast={setToast} onOpenSector={async (key) => { if (!sectorMeta) { const r = await fetch("/api/sectors"); if (r.ok) { const d = await r.json(); setSectorMeta({ baseline: d.baseline, serper: d.serper, maxPerSearch: d.maxPerSearch }); } } setSectorKey(key); setTab("sector"); }} onFilterVertical={(label, keys) => { setVerticalFilter({ label, keys }); setFilter("All"); setSelectedId(null); setTab("workbench"); }} />

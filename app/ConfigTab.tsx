@@ -233,13 +233,13 @@ export default function ConfigTab({ onRequalified, onSaved, setToast }: { onRequ
                 {cfg.qualification_metrics.map((m, i) => (
                   <label key={i} className="flex items-center justify-between gap-3 text-sm text-slate-700">
                     <span className="min-w-0" title={m.description}>{m.name || m.id}</span>
-                    <input type="number" min={0} max={100} value={m.weight} onChange={(e) => setMetric(i, { weight: Number(e.target.value) })} className={input + " w-20 text-right"} aria-label={`${m.name} weight`} />
+                    <input type="number" min={0} max={100} value={m.weight} onChange={(e) => setMetric(i, { weight: Number(e.target.value) })} className="w-20 shrink-0 rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-500 text-right" aria-label={`${m.name} weight`} />
                   </label>
                 ))}
               </div>
               <div className="mt-4 flex flex-wrap items-end gap-6">
                 <Field label="Qualification threshold (0 to 100)" hint="Companies at or above this score, with no rejection rule, are shortlisted. Contacts are only looked up for them.">
-                  <input type="number" min={0} max={100} value={cfg.pass_threshold} onChange={(e) => update({ pass_threshold: Number(e.target.value) })} className={input + " w-28"} />
+                  <input type="number" min={0} max={100} value={cfg.pass_threshold} onChange={(e) => update({ pass_threshold: Number(e.target.value) })} className="w-28 rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-500" />
                 </Field>
               </div>
               <label className="mt-4 block text-sm">Automatic rejections <span className="text-xs text-slate-500">(one per line; a confirmed match rejects the company whatever it scores)</span>
