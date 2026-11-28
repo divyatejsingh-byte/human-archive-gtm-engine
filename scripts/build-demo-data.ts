@@ -41,7 +41,10 @@ async function check(quote: string | null | undefined, url: string | null | unde
   return missing.length ? { ok: false, why: `quote not found on page: "${missing[0].slice(0, 60)}"` } : { ok: true, why: "found" };
 }
 
-const BROWSER_VERIFIED = (() => { const j = JSON.parse(readFileSync(path.resolve(__dirname, "browser-verified.json"), "utf8")) as Record<string, string[] | string>; return Object.fromEntries(Object.entries(j).filter(([k, v]) => !k.startsWith("_") && Array.isArray(v))) as Record<string, string[]>; })();
+interface PQ { quote: string; url: string }
+type RawPartnerIn = { name: string; hq_city?: string | null; hq_state?: string | null; serves_legal?: PQ | null; services?: ({ items?: string[] } & PQ) | null; tech_ecosystems?: ({ name: string } & PQ)[]; headcount?: ({ value: number } & PQ) | null; service_model?: ({ model: string | null } & PQ) | null; legal_clients_named?: ({ count: number } & PQ) | null; leader?: ({ name: string; title: string } & PQ) | null } & Record<string, unknown>;
+const BROWSER_VERIFIED =(() => { const j = JSON.parse(readFileSync(path.resolve(__dirname, "browser-verified.json"), "utf8")) as Record<string, string[] | string>; return Object.fromEntries(Object.entries(j).filter(([k, v]) => !k.startsWith("_") && Array.isArray(v))) as Record<string, string[]>; })();
+const HQ_VERIFIED = (() => { const j = JSON.parse(readFileSync(path.resolve(__dirname, "hq-verified.json"), "utf8")) as Record<string, { quote: string; url: string; city: string; state: string } | string>; return Object.fromEntries(Object.entries(j).filter(([k, v]) => !k.startsWith("_") && typeof v === "object")) as Record<string, { quote: string; url: string; city: string; state: string }>; })();
 const report: { firm: string; field: string; ok: boolean; why: string }[] = [];
 async function keep<T extends { quote: string; url: string }>(firm: string, field: string, v: T | null | undefined): Promise<T | null> {
   if (!v) return null;
@@ -68,6 +71,27 @@ async function main() {
     console.log(`events kept: ${events.length} of ${j.events.length}; journals kept: ${journals.length} of ${j.journals.length}`);
     return;
   }
+  // Partners file: array of partners, each fact with {quote, url}. Only partners whose "serves law firms" quote is confirmed are kept.
+  if (files.length === 1 && /partners/i.test(files[0])) {
+    const partners = JSON.parse(readFileSync(files[0], "utf8")) as RawPartnerIn[];
+    const out: RawPartnerIn[] = [];
+    for (const p of partners) {
+      const serves = await keep(p.name, "serves_legal", p.serves_legal);
+      const services = await keep(p.name, "services", p.services);
+      const eco = (await Promise.all((p.tech_ecosystems ?? []).map((e, i) => keep(p.name, `tech[${i}]`, e)))).filter(Boolean) as NonNullable<RawPartnerIn["tech_ecosystems"]>;
+      const headcount = await keep(p.name, "headcount", p.headcount);
+      const model = await keep(p.name, "service_model", p.service_model);
+      const clients = await keep(p.name, "legal_clients_named", p.legal_clients_named);
+      const leader = await keep(p.name, "leader", p.leader);
+      // Headquarters were requested only when a page states them, but without a quote: they are not shown.
+      out.push({ ...p, hq_city: null, hq_state: null, serves_legal: serves, services, tech_ecosystems: eco, headcount, service_model: model, legal_clients_named: clients, leader });
+    }
+    const kept = out.filter((p) => p.serves_legal);
+    writeFileSync(path.resolve(__dirname, "../lib/demo/legal-partners.json"), JSON.stringify(kept, null, 2) + "\n");
+    for (const p of out) { const r = report.filter((x) => x.firm === p.name); console.log(`  ${p.serves_legal ? "kept" : "DROP"} ${p.name}: ${r.filter((x) => x.ok).length}/${r.length} facts verified${r.filter((x) => !x.ok).length ? " | dropped: " + r.filter((x) => !x.ok).map((x) => `${x.field} (${x.why})`).join("; ").slice(0, 200) : ""}`); }
+    console.log(`partners kept: ${kept.length} of ${out.length}`);
+    return;
+  }
   const rows: RawFirm[] = files.flatMap((f) => JSON.parse(readFileSync(f, "utf8")) as RawFirm[]);
   const out: RawFirm[] = [];
   for (const f of rows) {
@@ -79,8 +103,11 @@ async function main() {
     const revenue = await keep(firm, "revenue", f.revenue_usd_m);
     const marketing = await keep(firm, "marketing_team", f.marketing_team);
     const leader = await keep(firm, "leader", f.leader);
+    // Headquarters: shown only where a checked page states it (scripts/hq-verified.json); otherwise the city is left out.
+    const hqEntry = Object.entries(HQ_VERIFIED).find(([name]) => firm.startsWith(name))?.[1];
     out.push({
-      ...f, offices, headcount, revenue_usd_m: revenue, marketing_team: marketing, leader, tech_signals: tech,
+      ...f, hq_city: hqEntry?.city ?? null, hq_state: hqEntry?.state ?? null, hq_evidence: hqEntry ? { quote: hqEntry.quote, url: hqEntry.url } : null,
+      offices, headcount, revenue_usd_m: revenue, marketing_team: marketing, leader, tech_signals: tech,
       growth_signals: growth.sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "")),
     });
   }

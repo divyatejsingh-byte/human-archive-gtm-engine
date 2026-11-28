@@ -150,7 +150,8 @@
         "title": "Practices"
       }
     ],
-    "notes": "HQ left null: Taft states 'Taft operates under a non-headquarter model.' Taft is at the upper end of mid-market (~2,200 total staff, ~1.25-1.3k attorneys, >$1B revenue, Am Law 61): consider swapping for a smaller firm. Attorney count differs by page (about-us 1,300+ vs Apr-2026 release 1,250+). Office count 25 per firm release; about-us page lists 19 offices + 4 'locations' (New York is newer than that page's cache); city list is incomplete vs 25. Revenue value 1000 is a lower bound ('surpassed $1 billion'). Leader quote taken from release signature line; the about-us page also lists Hicks as Chairman and Managing Partner and names Justin Weinberg as Chairman Elect."
+    "notes": "HQ left null: Taft states 'Taft operates under a non-headquarter model.' Taft is at the upper end of mid-market (~2,200 total staff, ~1.25-1.3k attorneys, >$1B revenue, Am Law 61): consider swapping for a smaller firm. Attorney count differs by page (about-us 1,300+ vs Apr-2026 release 1,250+). Office count 25 per firm release; about-us page lists 19 offices + 4 'locations' (New York is newer than that page's cache); city list is incomplete vs 25. Revenue value 1000 is a lower bound ('surpassed $1 billion'). Leader quote taken from release signature line; the about-us page also lists Hicks as Chairman and Managing Partner and names Justin Weinberg as Chairman Elect.",
+    "hq_evidence": null
   },
   {
     "name": "FBT Gibbons LLP (formerly Frost Brown Todd LLP)",
@@ -282,7 +283,8 @@
         "title": "Business Development Coordinator (FBT Gibbons posting)"
       }
     ],
-    "notes": "frostbrowntodd.com redirects to fbtgibbons.com; firm merged with Gibbons P.C. effective 2026-01-01, so the legal name is now FBT Gibbons LLP. HQ left null (no firm page stated an HQ). Office count: 26 per locations/about pages, 25 per launch release. Total staff not stated. No dollar revenue found on a fetched page (Sartin article: revenue +19%, net income $145.7M, no total) so revenue null. Tech signal not recorded: InterAction/Foundation appear only as 'preferred experience' in a job-board posting, which does not show in-use. Leader quote is the name only, title 'Chairman' came from the adjacent field on the leadership page (WebFetch summary), not a continuous verbatim string; same page lists Adam P. Hall and Peter J. Torcicollo as Co-Managing Partners."
+    "notes": "frostbrowntodd.com redirects to fbtgibbons.com; firm merged with Gibbons P.C. effective 2026-01-01, so the legal name is now FBT Gibbons LLP. HQ left null (no firm page stated an HQ). Office count: 26 per locations/about pages, 25 per launch release. Total staff not stated. No dollar revenue found on a fetched page (Sartin article: revenue +19%, net income $145.7M, no total) so revenue null. Tech signal not recorded: InterAction/Foundation appear only as 'preferred experience' in a job-board posting, which does not show in-use. Leader quote is the name only, title 'Chairman' came from the adjacent field on the leadership page (WebFetch summary), not a continuous verbatim string; same page lists Adam P. Hall and Peter J. Torcicollo as Co-Managing Partners.",
+    "hq_evidence": null
   },
   {
     "name": "Bricker Graydon Wyatt LLP (successor to Wyatt, Tarrant & Combs LLP)",
@@ -379,7 +381,8 @@
         "title": "Services"
       }
     ],
-    "notes": "REPLACEMENT/SUCCESSOR: wyattfirm.com now redirects to bricker.com; Wyatt, Tarrant & Combs LLP merged with Bricker Graydon LLP effective 2026-01-01 and no longer exists as a standalone firm, so this record is for the combined firm Bricker Graydon Wyatt LLP. HQ not stated on any fetched page (release datelined Columbus, OH and Louisville, KY) so null. About page says 'more than 300 attorneys'; release says 'more than 325'. Of the 14 offices only 8 city names were stated in the about-page list (also 'Southeast Ohio' and 'Southern Indiana' regions; nav lists Barnesville, Ft. Wright, Lawrenceburg, Lebanon, Liberty Township, New Albany, Over-the-Rhine). Leader null: managing partner Chris McCloskey appears in the 2025-11-20 announcement (WebFetch paraphrase) but no verbatim quote was captured. No marketing roles or tools found."
+    "notes": "REPLACEMENT/SUCCESSOR: wyattfirm.com now redirects to bricker.com; Wyatt, Tarrant & Combs LLP merged with Bricker Graydon LLP effective 2026-01-01 and no longer exists as a standalone firm, so this record is for the combined firm Bricker Graydon Wyatt LLP. HQ not stated on any fetched page (release datelined Columbus, OH and Louisville, KY) so null. About page says 'more than 300 attorneys'; release says 'more than 325'. Of the 14 offices only 8 city names were stated in the about-page list (also 'Southeast Ohio' and 'Southern Indiana' regions; nav lists Barnesville, Ft. Wright, Lawrenceburg, Lebanon, Liberty Township, New Albany, Over-the-Rhine). Leader null: managing partner Chris McCloskey appears in the 2025-11-20 announcement (WebFetch paraphrase) but no verbatim quote was captured. No marketing roles or tools found.",
+    "hq_evidence": null
   },
   {
     "name": "Barnes & Thornburg LLP",
@@ -522,13 +525,14 @@
         "title": "History"
       }
     ],
-    "notes": "HQ left null: no fetched btlaw.com page states an HQ (history page mentions Indianapolis and South Bend as the two merging firms). Office count 26 and lawyers 900 come from the Aug-2026 release boilerplate; the May-2026 release says 850+ lawyers in 26 markets. Cities from locations page (Wilmington listed as 'Delaware', Morristown as 'New Jersey'). Total staff not stated. Revenue null: a search snippet suggested ~$817.7M (2025) from the firm's Am Law profile PDF, but the PDF could not be read and the firm release page states no figure. Practice areas are the practice-group names appearing in leadership-page titles (a dedicated practices page returned 404). The 'practice_expansion' item: the release page says the firm added a 39-lawyer public finance team in Q1 2026 and opened Baltimore, Phoenix and Denver offices (WebFetch summary; the office-opening sentence itself was not captured verbatim). Marketing role title 'Senior Client Growth Manager' seen on the Built In posting (removed 2026-07-13); the quote is from btlaw.com/careers. Posting mentions 'CRMs, ERMs, CMS systems' as desired but names no vendor, so no tech signal."
+    "notes": "HQ left null: no fetched btlaw.com page states an HQ (history page mentions Indianapolis and South Bend as the two merging firms). Office count 26 and lawyers 900 come from the Aug-2026 release boilerplate; the May-2026 release says 850+ lawyers in 26 markets. Cities from locations page (Wilmington listed as 'Delaware', Morristown as 'New Jersey'). Total staff not stated. Revenue null: a search snippet suggested ~$817.7M (2025) from the firm's Am Law profile PDF, but the PDF could not be read and the firm release page states no figure. Practice areas are the practice-group names appearing in leadership-page titles (a dedicated practices page returned 404). The 'practice_expansion' item: the release page says the firm added a 39-lawyer public finance team in Q1 2026 and opened Baltimore, Phoenix and Denver offices (WebFetch summary; the office-opening sentence itself was not captured verbatim). Marketing role title 'Senior Client Growth Manager' seen on the Built In posting (removed 2026-07-13); the quote is from btlaw.com/careers. Posting mentions 'CRMs, ERMs, CMS systems' as desired but names no vendor, so no tech signal.",
+    "hq_evidence": null
   },
   {
     "name": "Stinson LLP",
     "domain": "stinson.com",
-    "hq_city": "Kansas City",
-    "hq_state": "MO",
+    "hq_city": null,
+    "hq_state": null,
     "hq_country": "US",
     "hq_note": "HQ per Chambers 'Head office' listing surfaced via web search (page not fetched); stinson.com pages do not label a headquarters. Managing Partner is based in Kansas City.",
     "offices": {
@@ -677,13 +681,14 @@
         "title": "Litigator Al Sahlstrom Joins Stinson in Denver"
       }
     ],
-    "notes": "Stinson's Feb 2026 Harvey release said '16 offices'; about page and locations page now list 17. No total-staff figure found on firm pages."
+    "notes": "Stinson's Feb 2026 Harvey release said '16 offices'; about page and locations page now list 17. No total-staff figure found on firm pages.",
+    "hq_evidence": null
   },
   {
     "name": "Lathrop GPM LLP",
     "domain": "lathropgpm.com",
-    "hq_city": "Kansas City",
-    "hq_state": "MO",
+    "hq_city": null,
+    "hq_state": null,
     "hq_country": "US",
     "hq_note": "Site footer lists 'Lathrop GPM LLP, 2323 Grand Boulevard, Kansas City, MO 64108'; Kansas City is described as the firm's largest office.",
     "offices": {
@@ -823,13 +828,14 @@
         "title": "Combination With IP Boutique Gives Lathrop GPM Offices in NYC and London (Law.com)"
       }
     ],
-    "notes": "Revenue left null: Law.com (2026-07-20) says combined firm est. $300M, about $40M over FY2025, but no exact FY2025 figure was read on a fetched page. No tech tools or marketing roles found on fetched pages (BD Coordinator postings seen only in search snippets; Mediabistro page returned 410)."
+    "notes": "Revenue left null: Law.com (2026-07-20) says combined firm est. $300M, about $40M over FY2025, but no exact FY2025 figure was read on a fetched page. No tech tools or marketing roles found on fetched pages (BD Coordinator postings seen only in search snippets; Mediabistro page returned 410).",
+    "hq_evidence": null
   },
   {
     "name": "Spencer Fane LLP",
     "domain": "spencerfane.com",
-    "hq_city": "Kansas City",
-    "hq_state": "MO",
+    "hq_city": null,
+    "hq_state": null,
     "hq_country": "US",
     "hq_note": "HQ per Chambers/CB Insights/KC Chamber listings surfaced via web search (pages not fetched); spencerfane.com pages read do not label a headquarters.",
     "offices": {
@@ -996,13 +1002,14 @@
         "title": "Spencer Fane Debuts on Global 200"
       }
     ],
-    "notes": "spencerfane.com sits behind a Cloudflare challenge for scripted fetches; pages were read in a normal browser pane (no challenge bypassed). molawyersmedia.com revenue article was challenge-blocked and not used. Site footer subscribe link points to spencerfane.activehosted.com (ActiveCampaign-hosted form) but no page quote names the tool, so it is not recorded as a tech signal."
+    "notes": "spencerfane.com sits behind a Cloudflare challenge for scripted fetches; pages were read in a normal browser pane (no challenge bypassed). molawyersmedia.com revenue article was challenge-blocked and not used. Site footer subscribe link points to spencerfane.activehosted.com (ActiveCampaign-hosted form) but no page quote names the tool, so it is not recorded as a tech signal.",
+    "hq_evidence": null
   },
   {
     "name": "Husch Blackwell LLP",
     "domain": "huschblackwell.com",
-    "hq_city": "Kansas City",
-    "hq_state": "MO",
+    "hq_city": null,
+    "hq_state": null,
     "hq_country": "US",
     "hq_note": "HQ per Chambers 'Head office' listing surfaced via web search (page not fetched); huschblackwell.com does not label a headquarters and Legal 500 references a St. Louis base historically. Treat as medium confidence.",
     "offices": {
@@ -1169,13 +1176,14 @@
         "title": "Adds Insolvency and Commercial Bankruptcy Partner Lucas Schneider"
       }
     ],
-    "notes": "Firm page shows 'Top 100 ... 2026 Am Law 100 ... placed 82nd'. Dates for NetDocuments (2021 award, 2018 launch) and Thomson Reuters releases are older than 2025-06; they are tech signals only, not growth signals."
+    "notes": "Firm page shows 'Top 100 ... 2026 Am Law 100 ... placed 82nd'. Dates for NetDocuments (2021 award, 2018 launch) and Thomson Reuters releases are older than 2025-06; they are tech signals only, not growth signals.",
+    "hq_evidence": null
   },
   {
     "name": "Armstrong Teasdale LLP",
     "domain": "armstrongteasdale.com",
-    "hq_city": "St. Louis",
-    "hq_state": "MO",
+    "hq_city": null,
+    "hq_state": null,
     "hq_country": "US",
     "hq_note": "HQ per Chambers 'Head office' (7700 Forsyth Blvd, St. Louis) surfaced via web search (page not fetched); Managing Partner's direct line on firm About page is a 314 (St. Louis) number.",
     "offices": {
@@ -1318,7 +1326,8 @@
         "title": "IP Counsel Scott Williams Joins in St. Louis"
       }
     ],
-    "notes": "Revenue is the most recent figure read on a fetched firm page (2023, Am Law 200 2024 list). The only CRM mention found (case study snippet) names no product, so no tech signal recorded. Third-party sources describe the firm differently (e.g. more offices on Wikipedia); firm's own site figures used."
+    "notes": "Revenue is the most recent figure read on a fetched firm page (2023, Am Law 200 2024 list). The only CRM mention found (case study snippet) names no product, so no tech signal recorded. Third-party sources describe the firm differently (e.g. more offices on Wikipedia); firm's own site figures used.",
+    "hq_evidence": null
   },
   {
     "name": "Bass, Berry & Sims PLC",
@@ -1468,7 +1477,11 @@
         "url": "https://www.mlex.com/pulse/mid-law/articles/2530199/bass-berry-hires-society-54-co-founder-to-lead-growth",
         "title": "Bass Berry Hires Society 54 Co-Founder To Lead Growth (Law360 Pulse)"
       }
-    ]
+    ],
+    "hq_evidence": {
+      "quote": "the Nashville-headquartered firm announced Friday",
+      "url": "https://www.mlex.com/pulse/mid-law/articles/2530199/bass-berry-hires-society-54-co-founder-to-lead-growth"
+    }
   },
   {
     "name": "Adams and Reese LLP",
@@ -1647,13 +1660,17 @@
         "url": "https://legacy.vault.com/company-profiles/law/adams-and-reese-llp",
         "title": "Vault profile: Adams and Reese LLP"
       }
-    ]
+    ],
+    "hq_evidence": {
+      "quote": "New Orleans, LA (HQ)",
+      "url": "https://legacy.vault.com/company-profiles/law/adams-and-reese-llp"
+    }
   },
   {
     "name": "Whiteford, Taylor & Preston LLP",
     "domain": "whitefordlaw.com",
-    "hq_city": "Baltimore",
-    "hq_state": "MD",
+    "hq_city": null,
+    "hq_state": null,
     "hq_country": "US",
     "hq_source": {
       "quote": "USA - Head office Maryland 7 Saint Paul Street, Baltimore, Maryland, USA, MD 21202-1636",
@@ -1792,6 +1809,7 @@
         "url": "https://chambers.com/law-firm/whiteford-taylor-preston-llp-usa-5:65520",
         "title": "Whiteford, Taylor & Preston LLP, USA 2026 | Chambers Profiles"
       }
-    ]
+    ],
+    "hq_evidence": null
   }
 ]

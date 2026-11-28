@@ -9,3 +9,6 @@ vercel.env
 .vercel
 .env*
 demo-video/
+
+# Database snapshots (contain real scraped data)
+backups/

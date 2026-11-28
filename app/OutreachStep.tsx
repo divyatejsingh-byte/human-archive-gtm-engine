@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Company } from "@/lib/ui-types";
 import { analyzeEmail, PART_META, type RubricPart } from "@/lib/email-rubric";
 import { buildSources, companyFacts, partTexts } from "@/lib/outreach-sources";
+import { demoRewrite } from "@/lib/demo-rewrite";
 import { verifLabel } from "./Badges";
 import { CompanyAvatar } from "./Visuals";
 
@@ -64,9 +65,10 @@ export default function OutreachStep({ companies, selectedId, onSelect, demo, po
     setBusy("rewrite");
     try {
       if (demo) {
-        const r = await post("rewrite", "/api/outreach/rewrite", { companyName: selected.name, facts: companyFacts(selected), subject, body, feedback });
-        if (r.ok) { setSubject(r.data.subject); setBody(r.data.body); setDemoDrafts((m) => ({ ...m, [selected.id]: { subject: r.data.subject, body: r.data.body, approved: false } })); setFeedback(""); setToast({ msg: "Rewritten from the verified facts only. Approval cleared." }); }
-        else setToast({ msg: r.data.error || "Rewrite is not available right now.", err: true });
+        // Demo Mode is offline: local rules over the verified facts, no server call.
+        const r = demoRewrite(selected, { subject, body }, feedback);
+        setSubject(r.subject); setBody(r.body); setDemoDrafts((m) => ({ ...m, [selected.id]: { subject: r.subject, body: r.body, approved: false } })); setFeedback("");
+        setToast({ msg: r.note });
       } else {
         const r = await post("regen", "/api/draft-email", { companyId: selected.id, feedback: feedback || undefined });
         if (r.ok) { setFeedback(""); setToast({ msg: `New draft (${r.data.mode}, ${r.data.words} words). Approval cleared.` }); await reload(); }
@@ -200,7 +202,7 @@ export default function OutreachStep({ companies, selectedId, onSelect, demo, po
           </form>
 
           {blocked && <p className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-[13px] text-rose-700">We could not verify this email address ({verifLabel(poc?.verificationStatus)}), so sending stays off to protect your sender reputation. You can still approve and queue it.</p>}
-          {demo && <p className="rounded-lg border bg-slate-50 p-3 text-[13px] text-slate-600">Demo Mode: you can edit, rewrite and approve here, but nothing is saved to the database and nothing is ever emailed.</p>}
+          {demo && <p className="rounded-lg border bg-slate-50 p-3 text-[13px] text-slate-600">Demo sandbox: edits, rewrites and approvals stay in this browser tab only. Nothing is saved to any database and nothing is ever emailed.</p>}
 
           <div className="flex flex-wrap items-center gap-2 border-t pt-4">
             {sent ? <span className="pill pill-brand">Sent{d.sendMode === "dry_run" ? " (practice)" : ""}</span>

@@ -305,3 +305,14 @@ The header pill shows `Hunter Free Credits Active` or `Hunter Exhausted → Apol
 API: `GET /api/partners`, `POST /api/partners/discover`, `POST /api/partners/step`, `POST /api/partners/action`, `POST /api/partners/send`, `POST /api/partners/[id]/enrich`, `POST /api/partners/enrich` (bulk).
 
 Tests: `npm run test:partners` (mocked Gemini, Hunter and Apollo; no real credits are spent).
+
+## Live Workspace and Demo Mode
+
+The header has two tabs.
+
+- **Live Workspace** (the default): the six-step sidebar connected to your real database (companies, events, competitors, drafts, partners). It never imports or shows demo data.
+- **Demo Mode**: a self-contained legal-sector walkthrough with its own six-step sidebar. It reads only static files in the app (`lib/demo/legal-firms.json`, `legal-events.json`, `legal-partners.json`, through `lib/demo-legal.ts`, `lib/demo-partners.ts` and friends) and keeps every edit, filter and approval in the browser tab. It makes no database or API calls and sends no email. The connectors (Gemini AI, Hunter.io, Apollo.io, Serper, Resend) are shown as "Connected (Static Demo Sandbox)".
+
+How the demo data is verified (`scripts/build-demo-data.ts`): every fact carries a page URL and a verbatim quote, and the script fetches the page itself and keeps the fact only if the quote is there. Pages that block plain requests are accepted only for facts listed in `scripts/browser-verified.json` (confirmed in a real browser). Headquarters are shown only where `scripts/hq-verified.json` has a checked statement (`scripts/verify-hq.ts`, `scripts/verify-hq-third-party.ts`).
+
+Tests: `npm run test:demo` checks that Live never touches demo data, that Demo files make no network or database calls, and that the local filtering and rewrite behave. Before any deploy that touches data, take a read-only snapshot and compare row counts (snapshots go to `backups/`, which is gitignored). The deploy never runs a reset or a forced push: Vercel only runs `prisma db push` for additive changes.

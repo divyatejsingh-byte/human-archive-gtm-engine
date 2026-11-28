@@ -1,13 +1,13 @@
 [
   {
     "firm": "Taft Stettinius & Hollister LLP",
-    "field": "growth[1]",
+    "field": "growth[0]",
     "ok": true,
     "why": "found"
   },
   {
     "firm": "Taft Stettinius & Hollister LLP",
-    "field": "growth[0]",
+    "field": "growth[1]",
     "ok": true,
     "why": "found"
   },
@@ -55,7 +55,7 @@
   },
   {
     "firm": "FBT Gibbons LLP (formerly Frost Brown Todd LLP)",
-    "field": "growth[1]",
+    "field": "growth[0]",
     "ok": true,
     "why": "found"
   },
@@ -67,7 +67,7 @@
   },
   {
     "firm": "FBT Gibbons LLP (formerly Frost Brown Todd LLP)",
-    "field": "growth[0]",
+    "field": "growth[1]",
     "ok": true,
     "why": "found"
   },
@@ -97,13 +97,13 @@
   },
   {
     "firm": "Dinsmore & Shohl LLP",
-    "field": "growth[0]",
+    "field": "growth[1]",
     "ok": true,
     "why": "found"
   },
   {
     "firm": "Dinsmore & Shohl LLP",
-    "field": "growth[1]",
+    "field": "growth[0]",
     "ok": true,
     "why": "found"
   },
@@ -133,13 +133,13 @@
   },
   {
     "firm": "Bricker Graydon Wyatt LLP (successor to Wyatt, Tarrant & Combs LLP)",
-    "field": "growth[1]",
+    "field": "growth[0]",
     "ok": true,
     "why": "found"
   },
   {
     "firm": "Bricker Graydon Wyatt LLP (successor to Wyatt, Tarrant & Combs LLP)",
-    "field": "growth[0]",
+    "field": "growth[1]",
     "ok": true,
     "why": "found"
   },
@@ -157,12 +157,6 @@
   },
   {
     "firm": "Barnes & Thornburg LLP",
-    "field": "growth[0]",
-    "ok": true,
-    "why": "found"
-  },
-  {
-    "firm": "Barnes & Thornburg LLP",
     "field": "growth[1]",
     "ok": true,
     "why": "found"
@@ -170,6 +164,12 @@
   {
     "firm": "Barnes & Thornburg LLP",
     "field": "growth[2]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Barnes & Thornburg LLP",
+    "field": "growth[0]",
     "ok": true,
     "why": "found"
   },
@@ -205,13 +205,13 @@
   },
   {
     "firm": "Stinson LLP",
-    "field": "growth[2]",
+    "field": "growth[1]",
     "ok": true,
     "why": "found"
   },
   {
     "firm": "Stinson LLP",
-    "field": "growth[1]",
+    "field": "growth[2]",
     "ok": true,
     "why": "found"
   },
@@ -259,12 +259,6 @@
   },
   {
     "firm": "Lathrop GPM LLP",
-    "field": "growth[0]",
-    "ok": true,
-    "why": "found"
-  },
-  {
-    "firm": "Lathrop GPM LLP",
     "field": "growth[1]",
     "ok": true,
     "why": "found"
@@ -272,6 +266,12 @@
   {
     "firm": "Lathrop GPM LLP",
     "field": "growth[2]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Lathrop GPM LLP",
+    "field": "growth[0]",
     "ok": true,
     "why": "found"
   },
@@ -301,13 +301,13 @@
   },
   {
     "firm": "Spencer Fane LLP",
-    "field": "growth[2]",
+    "field": "growth[1]",
     "ok": true,
     "why": "confirmed in a real browser"
   },
   {
     "firm": "Spencer Fane LLP",
-    "field": "growth[1]",
+    "field": "growth[2]",
     "ok": true,
     "why": "confirmed in a real browser"
   },
@@ -343,7 +343,7 @@
   },
   {
     "firm": "Husch Blackwell LLP",
-    "field": "growth[0]",
+    "field": "growth[2]",
     "ok": true,
     "why": "found"
   },
@@ -355,7 +355,7 @@
   },
   {
     "firm": "Husch Blackwell LLP",
-    "field": "growth[2]",
+    "field": "growth[0]",
     "ok": true,
     "why": "found"
   },
@@ -403,12 +403,6 @@
   },
   {
     "firm": "Armstrong Teasdale LLP",
-    "field": "growth[0]",
-    "ok": true,
-    "why": "confirmed in a real browser"
-  },
-  {
-    "firm": "Armstrong Teasdale LLP",
     "field": "growth[1]",
     "ok": true,
     "why": "confirmed in a real browser"
@@ -416,6 +410,12 @@
   {
     "firm": "Armstrong Teasdale LLP",
     "field": "growth[2]",
+    "ok": true,
+    "why": "confirmed in a real browser"
+  },
+  {
+    "firm": "Armstrong Teasdale LLP",
+    "field": "growth[0]",
     "ok": true,
     "why": "confirmed in a real browser"
   },
@@ -451,13 +451,13 @@
   },
   {
     "firm": "Bass, Berry & Sims PLC",
-    "field": "growth[1]",
+    "field": "growth[2]",
     "ok": true,
     "why": "found"
   },
   {
     "firm": "Bass, Berry & Sims PLC",
-    "field": "growth[2]",
+    "field": "growth[1]",
     "ok": true,
     "why": "found"
   },
@@ -559,12 +559,6 @@
   },
   {
     "firm": "Offit Kurman, P.A.",
-    "field": "growth[1]",
-    "ok": false,
-    "why": "page not readable (HTTP 403)"
-  },
-  {
-    "firm": "Offit Kurman, P.A.",
     "field": "growth[2]",
     "ok": false,
     "why": "page not readable (HTTP 403)"
@@ -572,6 +566,12 @@
   {
     "firm": "Offit Kurman, P.A.",
     "field": "growth[0]",
+    "ok": false,
+    "why": "page not readable (HTTP 403)"
+  },
+  {
+    "firm": "Offit Kurman, P.A.",
+    "field": "growth[1]",
     "ok": false,
     "why": "page not readable (HTTP 403)"
   },
@@ -607,6 +607,12 @@
   },
   {
     "firm": "Whiteford, Taylor & Preston LLP",
+    "field": "growth[2]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Whiteford, Taylor & Preston LLP",
     "field": "growth[1]",
     "ok": true,
     "why": "found"
@@ -614,12 +620,6 @@
   {
     "firm": "Whiteford, Taylor & Preston LLP",
     "field": "growth[0]",
-    "ok": true,
-    "why": "found"
-  },
-  {
-    "firm": "Whiteford, Taylor & Preston LLP",
-    "field": "growth[2]",
     "ok": true,
     "why": "found"
   },
@@ -649,13 +649,13 @@
   },
   {
     "firm": "Hinckley, Allen & Snyder LLP (Hinckley Allen)",
-    "field": "growth[1]",
+    "field": "growth[2]",
     "ok": false,
     "why": "page not readable (HTTP 403)"
   },
   {
     "firm": "Hinckley, Allen & Snyder LLP (Hinckley Allen)",
-    "field": "growth[2]",
+    "field": "growth[1]",
     "ok": false,
     "why": "page not readable (HTTP 403)"
   },

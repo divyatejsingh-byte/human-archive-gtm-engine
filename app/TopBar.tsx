@@ -2,20 +2,37 @@
 import { LogoMark, Wordmark } from "./Brand";
 
 export interface ApiStatus { gemini: string; hunter: string; resend: string; apollo?: string; serper?: string; strict?: boolean }
+export type Mode = "live" | "demo";
 
-/** Ultra-minimal header: wordmark, mode pill, API status pill, sign out. */
-export default function TopBar({ demo, onToggleDemo, status, me, onSignOut, onHome, onMenu }: {
-  demo: boolean; onToggleDemo: () => void; status: ApiStatus | null; me: string | null; onSignOut: () => void; onHome: () => void; onMenu: () => void;
+const SANDBOX = "Connected (Static Demo Sandbox)";
+const DEMO_APIS = ["Gemini AI", "Hunter.io", "Apollo.io", "Serper", "Resend"];
+
+/** Minimal header: wordmark, the two workspace tabs (Live Workspace / Demo Mode), a connectors pill, sign out. */
+export default function TopBar({ mode, onMode, status, me, onSignOut, onHome, onMenu }: {
+  mode: Mode; onMode: (m: Mode) => void; status: ApiStatus | null; me: string | null; onSignOut: () => void; onHome: () => void; onMenu: () => void;
 }) {
-  const rows: { name: string; on: boolean; note: string }[] = status ? [
-    { name: "Gemini (AI writing and scoring)", on: status.gemini === "live", note: status.gemini === "live" ? "connected" : "not set, basic rules only" },
-    { name: "Hunter (emails)", on: status.hunter === "live", note: status.hunter === "live" ? "connected" : status.hunter === "test" ? "test mode" : "not set" },
-    { name: "Apollo (email and phone fallback)", on: status.apollo === "live", note: status.apollo === "live" ? "connected" : "not set" },
-    { name: "Serper (Google search)", on: status.serper === "live", note: status.serper === "live" ? "connected" : "not set" },
-    { name: "Resend (sending)", on: status.resend === "live", note: status.resend === "live" ? "connected" : "not set, nothing is really sent" },
-  ] : [];
+  const demo = mode === "demo";
+  const rows: { name: string; on: boolean; note: string }[] = demo
+    ? DEMO_APIS.map((name) => ({ name, on: true, note: SANDBOX }))
+    : status ? [
+      { name: "Gemini AI (writing and scoring)", on: status.gemini === "live", note: status.gemini === "live" ? "connected" : "not set, basic rules only" },
+      { name: "Hunter.io (emails)", on: status.hunter === "live", note: status.hunter === "live" ? "connected" : status.hunter === "test" ? "test mode" : "not set" },
+      { name: "Apollo.io (email and phone fallback)", on: status.apollo === "live", note: status.apollo === "live" ? "connected" : "not set" },
+      { name: "Serper (Google search)", on: status.serper === "live", note: status.serper === "live" ? "connected" : "not set" },
+      { name: "Resend (sending)", on: status.resend === "live", note: status.resend === "live" ? "connected" : "not set, nothing is really sent" },
+    ] : [];
   const live = rows.filter((r) => r.on).length;
-  const tone = !status ? "pill-neutral" : live === rows.length ? "pill-ok" : live >= 3 ? "pill-warn" : "pill-neutral";
+  const tone = demo ? "pill-brand" : !status ? "pill-neutral" : live === rows.length ? "pill-ok" : live >= 3 ? "pill-warn" : "pill-neutral";
+
+  const tab = (m: Mode, label: string, short: string) => (
+    <button
+      key={m} role="tab" aria-selected={mode === m} onClick={() => onMode(m)}
+      title={m === "demo" ? "A self-contained legal-sector walkthrough built from verified static data. It never touches your database or paid services." : "Your real workspace: your database, your scraped companies, events, competitors and drafts."}
+      className={`whitespace-nowrap rounded-full px-3.5 py-1.5 text-[13px] transition-colors ${mode === m ? (m === "demo" ? "bg-indigo-100 font-medium text-indigo-700" : "bg-slate-100 font-medium text-ink") : "text-slate-600 hover:bg-slate-100"}`}
+    >
+      <span className="hidden sm:inline">{label}</span><span className="sm:hidden">{short}</span>
+    </button>
+  );
 
   return (
     <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-b bg-canvas/90 px-4 backdrop-blur sm:px-5">
@@ -27,37 +44,30 @@ export default function TopBar({ demo, onToggleDemo, status, me, onSignOut, onHo
         <Wordmark className="!text-[17px] whitespace-nowrap" />
       </button>
 
-      <div className="ml-auto flex items-center gap-2">
-        <button
-          onClick={onToggleDemo}
-          role="switch" aria-checked={demo}
-          title={demo ? "Demo Mode shows a fixed set of real US law firms with every fact sourced. It never calls a paid service or sends email. Click to switch to Live Mode." : "Live Mode uses your real data and connected services. Click to switch back to the verified legal demo."}
-          className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-[12.5px] font-medium transition-colors ${demo ? "border-indigo-200 bg-indigo-50 text-indigo-700" : "border-slate-300 text-slate-700 hover:bg-slate-100"}`}
-        >
-          <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${demo ? "bg-indigo-500" : "bg-emerald-500"}`} />
-          <span className="hidden sm:inline">{demo ? "Demo Mode: Legal (Verified Data)" : "Live Mode"}</span>
-          <span className="sm:hidden">{demo ? "Demo" : "Live"}</span>
-        </button>
+      <div role="tablist" aria-label="Workspace" className="ml-2 flex items-center gap-1 rounded-full border p-0.5 sm:ml-4">
+        {tab("live", "Live Workspace", "Live")}
+        {tab("demo", "Demo Mode", "Demo")}
+      </div>
 
+      <div className="ml-auto flex items-center gap-2">
         <details className="group relative">
           <summary className={`pill ${tone} cursor-pointer list-none select-none whitespace-nowrap py-1.5 text-[12.5px] [&::-webkit-details-marker]:hidden`}>
-            {status ? `APIs ${live}/${rows.length}` : "APIs"}
+            {demo ? "APIs: Static Demo Sandbox" : status ? `APIs ${live}/${rows.length}` : "APIs"}
           </summary>
           <div className="absolute right-0 z-40 mt-2 w-80 rounded-xl border bg-surface p-4 text-[13px] shadow-lg">
-            <div className="eyebrow mb-2">Connected services</div>
-            {demo && <p className="mb-3 text-slate-600">Demo Mode never calls these. Switch to Live Mode to use them.</p>}
+            <div className="eyebrow mb-2">{demo ? "Demo connectors" : "Connected services"}</div>
+            {demo && <p className="mb-3 text-slate-600">These are simulated for the walkthrough. Nothing here uses real credentials, credits or your database.</p>}
             <ul className="space-y-2">
               {rows.map((r) => (
                 <li key={r.name} className="flex items-start justify-between gap-3">
                   <span className="text-slate-700">{r.name}</span>
-                  <span className={`shrink-0 ${r.on ? "text-emerald-600" : "text-slate-500"}`}>{r.note}</span>
+                  <span className={`shrink-0 text-right ${r.on ? "text-emerald-600" : "text-slate-500"}`}>{r.note}</span>
                 </li>
               ))}
             </ul>
-            {status?.strict && <p className="mt-3 border-t pt-3 text-slate-500">Real-data mode is on: nothing is invented or sent as a practice run.</p>}
+            {!demo && status?.strict && <p className="mt-3 border-t pt-3 text-slate-500">Real-data mode is on: nothing is invented or sent as a practice run.</p>}
           </div>
         </details>
-
         <button onClick={onSignOut} className="btn-secondary whitespace-nowrap px-3 py-1.5 text-[12.5px]" title={me ? `Signed in as ${me}` : "Sign out"}>Sign out</button>
       </div>
     </header>

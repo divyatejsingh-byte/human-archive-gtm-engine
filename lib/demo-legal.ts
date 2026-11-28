@@ -10,7 +10,7 @@ import type { Company, DemoGrowth, DemoSource } from "./ui-types";
 
 interface Q { quote: string; url: string }
 export interface RawFirm {
-  name: string; domain: string; hq_city: string | null; hq_state: string | null; hq_country: string | null;
+  name: string; domain: string; hq_city: string | null; hq_state: string | null; hq_country: string | null; hq_evidence?: Q | null;
   offices?: ({ count: number | null; cities?: string[] } & Q) | null;
   headcount?: ({ attorneys: number | null; total_staff: number | null } & Q) | null;
   revenue_usd_m?: ({ value: number; year?: number | string | null } & Q) | null;
@@ -34,7 +34,7 @@ export function scoreFirm(f: RawFirm) {
   const m: { id: string; name: string; points: number; max: number; reason: string }[] = [];
   const add = (id: string, points: number, reason: string) => m.push({ id, name: W[id].name, max: W[id].max, points: Math.max(0, Math.min(W[id].max, Math.round(points))), reason });
   add("industry_fit", W.industry_fit.max, "A law firm: the core business is a target industry.");
-  add("geography_fit", f.hq_country === "US" ? W.geography_fit.max : 0, f.hq_country === "US" ? `Headquartered in ${[f.hq_city, f.hq_state].filter(Boolean).join(", ")} (United States).` : "Not headquartered in a target geography.");
+  add("geography_fit", f.hq_country === "US" ? W.geography_fit.max : 0, f.hq_country !== "US" ? "Not headquartered in a target geography." : f.hq_evidence ? `Headquartered in ${[f.hq_city, f.hq_state].filter(Boolean).join(", ")} (United States), per a checked source.` : "Offices are listed in US cities. No checked page states a headquarters city.");
   const staff = f.headcount?.total_staff ?? null, atty = f.headcount?.attorneys ?? null;
   const n = staff ?? atty;
   if (n == null) add("headcount_in_range", W.headcount_in_range.max * 0.4, "Headcount not stated on a source we could check (about 40%).");
@@ -84,6 +84,7 @@ export function buildDemoCompanies(rows: RawFirm[] = raw as unknown as RawFirm[]
     const sources: DemoSource[] = [];
     const src = (kind: string, title: string, q?: Q | null) => { if (q?.url && q.quote) sources.push({ kind, title, url: q.url, quote: q.quote }); };
     for (const g of f.growth_signals ?? []) src("newsroom", g.headline, g);
+    if (f.hq_city) src("press", `Headquarters: ${[f.hq_city, f.hq_state].filter(Boolean).join(", ")}`, f.hq_evidence);
     src("offices", `${shortName(f.name)} offices`, f.offices);
     src("about", `${shortName(f.name)} about the firm`, f.headcount);
     src("press", "Published revenue", f.revenue_usd_m);
@@ -108,7 +109,7 @@ export function buildDemoCompanies(rows: RawFirm[] = raw as unknown as RawFirm[]
       snapshots: sources.map((s, i) => ({ id: `demo-${idx}-${i}`, url: s.url, kind: s.kind, scrapedAt: "2026-11-28T00:00:00.000Z", locationCount: null, openRoles: null, excerpt: s.quote })),
       contacts: f.leader ? [{ id: `demo-c-${idx}`, name: f.leader.name, role: f.leader.title, email: "", verificationStatus: "unknown", confidence: null, source: "firm leadership page", isPrimary: true }] : [],
       draft: { subject: draft.subject, body: draft.body, industryAngle: "Legal: use the client data already held, partners stay in control", competitorUsed: null, clientHook: top ? top.headline : off ? `${off} offices` : null, evidenceUrls: [...new Set([top?.url, f.offices?.url].filter(Boolean) as string[])], source: "demo", humanVerified: false, queued: false, sentAt: null, sendMode: null },
-      demo: { hq: [f.hq_city, f.hq_state].filter(Boolean).join(", "), sources, growth, practiceAreas: practiceList(f.practice_areas) },
+      demo: { hq: f.hq_evidence ? [f.hq_city, f.hq_state].filter(Boolean).join(", ") : "", sources, growth, practiceAreas: practiceList(f.practice_areas) },
     } satisfies Company;
   });
 }

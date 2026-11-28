@@ -4,7 +4,7 @@ import { geoLabel, headcountText, revenueText, useIcp } from "./icp-context";
 import { STEPS, type StepId } from "./steps";
 
 /** Overview: where things stand and what to do next. Six steps, one line each. No KPI wall. */
-export default function Overview({ companies, demo, onStep, onToggleDemo }: { companies: Company[]; demo: boolean; onStep: (s: StepId) => void; onToggleDemo: () => void }) {
+export default function Overview({ companies, demo, onStep }: { companies: Company[]; demo: boolean; onStep: (s: StepId) => void }) {
   const icp = useIcp();
   const fit = companies.filter((c) => c.shortlistStatus === "shortlisted").length;
   const drafts = companies.filter((c) => c.draft);
@@ -29,8 +29,7 @@ export default function Overview({ companies, demo, onStep, onToggleDemo }: { co
 
       <div className="mt-6 flex flex-wrap items-center gap-3">
         <button onClick={() => onStep(next)} className="btn-primary px-5 py-2.5 text-sm">Continue with {STEPS.find((s) => s.id === next)!.n && `Step ${STEPS.find((s) => s.id === next)!.n}`}: {STEPS.find((s) => s.id === next)!.label}</button>
-        <span className="text-[13px] text-slate-500">{demo ? "Demo Mode: a verified set of real US law firms. No paid service is called." : "Live Mode: your own data and connected services."}</span>
-        <button onClick={onToggleDemo} className="text-[13px] text-slate-600 underline">{demo ? "Switch to Live Mode" : "Switch to Demo Mode"}</button>
+        <span className="text-[13px] text-slate-500">{demo ? "Demo sandbox: a verified set of real US law firms held in this browser tab. No database, no paid service." : "Live Workspace: your own database and connected services."}</span>
       </div>
 
       <ol className="card section divide-y">
