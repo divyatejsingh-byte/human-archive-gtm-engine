@@ -1,0 +1,270 @@
+{
+  "events": [
+    {
+      "title": "ILTACON 2027",
+      "organizer": "International Legal Technology Association (ILTA)",
+      "city": "Nashville",
+      "state": "TN",
+      "isVirtual": false,
+      "startDate": "2027-08-08",
+      "endDate": "2027-08-12",
+      "eventType": "flagship_conference",
+      "registrationUrl": null,
+      "sourceUrl": "https://www.iltacon.org/",
+      "targetPersonas": null,
+      "evidence": {
+        "quote": "ILTACON 2027: 8-12 August - Gaylord Opryland",
+        "url": "https://iltacon.org/about/faq"
+      }
+    },
+    {
+      "title": "Legalweek New York 2027",
+      "organizer": "ALM Global, LLC (Law.com / Centellic)",
+      "city": "New York",
+      "state": "NY",
+      "isVirtual": false,
+      "startDate": "2027-03-01",
+      "endDate": "2027-03-03",
+      "eventType": "flagship_conference",
+      "registrationUrl": "https://www.event.law.com/legalweek/register",
+      "sourceUrl": "https://www.event.law.com/legalweek",
+      "targetPersonas": null,
+      "evidence": {
+        "quote": "March 1 - 3, 2027 | North Javits Center | New York, NY Register Welcome to Legalweek 2027",
+        "url": "https://www.event.law.com/legalweek"
+      }
+    },
+    {
+      "title": "ABA TECHSHOW 2027",
+      "organizer": "American Bar Association (ABA Law Practice Division)",
+      "city": "Chicago",
+      "state": "IL",
+      "isVirtual": false,
+      "startDate": "2027-03-03",
+      "endDate": "2027-03-06",
+      "eventType": "flagship_conference",
+      "registrationUrl": "https://events.americanbar.org/gqnMeV",
+      "sourceUrl": "https://techshow.com/",
+      "targetPersonas": "lawyers, legal professionals",
+      "evidence": {
+        "quote": "ABA TECHSHOW 2027 March 3-6, 2027 | McCormick Place, Chicago, IL",
+        "url": "https://techshow.com/"
+      }
+    },
+    {
+      "title": "LMA27 - 2027 LMA Annual Conference",
+      "organizer": "Legal Marketing Association (LMA)",
+      "city": "Seattle",
+      "state": "WA",
+      "isVirtual": false,
+      "startDate": "2027-03-21",
+      "endDate": "2027-03-24",
+      "eventType": "flagship_conference",
+      "registrationUrl": "https://conference.legalmarketing.org/Register-Now",
+      "sourceUrl": "https://conference.legalmarketing.org/",
+      "targetPersonas": "marketing and business development professionals",
+      "evidence": {
+        "quote": "Save the dates for the 2027 LMA Annual Conference (LMA27), March 21-24, 2027, in Seattle!",
+        "url": "https://conference.legalmarketing.org/"
+      }
+    },
+    {
+      "title": "ALA 2027 Annual Conference & Expo",
+      "organizer": "Association of Legal Administrators (ALA)",
+      "city": "Milwaukee",
+      "state": "WI",
+      "isVirtual": false,
+      "startDate": "2027-05-23",
+      "endDate": "2027-05-26",
+      "eventType": "flagship_conference",
+      "registrationUrl": "https://ac27.alanet.org/",
+      "sourceUrl": "https://www.alanet.org/events-and-education/upcoming-events-and-education",
+      "targetPersonas": "legal managers",
+      "evidence": {
+        "quote": "2027 Annual Conference & Expo Our marquee event where legal managers convene for professional development, networking and fun! May 23-26, 2027 | Milwaukee, Wisconsin",
+        "url": "https://www.alanet.org/events-and-education/upcoming-events-and-education"
+      }
+    },
+    {
+      "title": "CLOC Global Institute 2027",
+      "organizer": "Corporate Legal Operations Consortium (CLOC)",
+      "city": "Las Vegas",
+      "state": "NV",
+      "isVirtual": false,
+      "startDate": "2027-05-10",
+      "endDate": "2027-05-13",
+      "eventType": "flagship_conference",
+      "registrationUrl": null,
+      "sourceUrl": "https://globalinstitute.cloc.org/?p=2201",
+      "targetPersonas": null,
+      "evidence": {
+        "quote": "Future institutes May 10–13, 2027 | Aria Resort & Casino Las Vegas CGI returns to the iconic ARIA Resort & Casino in 2027.",
+        "url": "https://globalinstitute.cloc.org/?p=2201"
+      }
+    },
+    {
+      "title": "NYSBA Annual Conference 2027",
+      "organizer": "New York State Bar Association (NYSBA)",
+      "city": "New York",
+      "state": "NY",
+      "isVirtual": false,
+      "startDate": "2027-01-19",
+      "endDate": "2027-01-22",
+      "eventType": "cle",
+      "registrationUrl": "https://nysba.org/events/2027-nysba-annual-conference/",
+      "sourceUrl": "https://nysba.org/am2027/",
+      "targetPersonas": null,
+      "evidence": {
+        "quote": "NYSBA Annual Conference 2027 Tuesday, January 19 – Friday, January 22, 2027 New York Hilton Midtown",
+        "url": "https://nysba.org/am2027/"
+      }
+    },
+    {
+      "title": "2027 SC Bar Convention",
+      "organizer": "South Carolina Bar",
+      "city": "Greenville",
+      "state": "SC",
+      "isVirtual": false,
+      "startDate": "2027-01-21",
+      "endDate": "2027-01-24",
+      "eventType": "flagship_conference",
+      "registrationUrl": "https://www.scbar.org/news-events/events/sc-bar-convention/registration/",
+      "sourceUrl": "https://www.scbar.org/news-events/events/sc-bar-convention/",
+      "targetPersonas": null,
+      "evidence": {
+        "quote": "2027 SC Bar Convention January 21-24, 2027 Greenville, SC Register Here",
+        "url": "https://www.scbar.org/news-events/events/sc-bar-convention/"
+      }
+    },
+    {
+      "title": "Marketing ROI for Legal Administrators: How to Evaluate and Report What's Actually Driving New Business",
+      "organizer": "ALA Legal Marketplace (Association of Legal Administrators)",
+      "city": null,
+      "state": null,
+      "isVirtual": true,
+      "startDate": "2026-12-08",
+      "endDate": null,
+      "eventType": "webinar",
+      "registrationUrl": "https://solution-series.alanet.org/webinar/5796",
+      "sourceUrl": "https://solution-series.alanet.org/webinar/5796",
+      "targetPersonas": "legal administrators",
+      "evidence": {
+        "quote": "Marketing ROI for Legal Administrators: How to Evaluate and Report What's Actually Driving New Business Tuesday, December 8, 2026 1:00pm - 2:00pm EST",
+        "url": "https://solution-series.alanet.org/webinar/5796"
+      }
+    },
+    {
+      "title": "The Legal Hiring Crisis Is Real—But Accepting It Is Not an Option",
+      "organizer": "Association of Legal Administrators (ALA Learning)",
+      "city": null,
+      "state": null,
+      "isVirtual": true,
+      "startDate": "2026-12-09",
+      "endDate": null,
+      "eventType": "webinar",
+      "registrationUrl": "https://lms.alanet.org/p/WBNR20261209",
+      "sourceUrl": "https://lms.alanet.org/p/WBNR20261209",
+      "targetPersonas": null,
+      "evidence": {
+        "quote": "The Legal Hiring Crisis Is Real—But Accepting It Is Not an Option Product not yet rated Includes a Live Web Event on 12/09/2026 at 2:00 PM (CST)",
+        "url": "https://lms.alanet.org/p/WBNR20261209"
+      }
+    },
+    {
+      "title": "Cooley Legal Insights CLE Webinar: Legal Ethics: What You Need to Know for 2027 - Including Legal Ethics and Use of AI",
+      "organizer": "Cooley LLP",
+      "city": null,
+      "state": null,
+      "isVirtual": true,
+      "startDate": "2026-12-02",
+      "endDate": null,
+      "eventType": "cle",
+      "registrationUrl": "https://cvent.me/QZvBvn",
+      "sourceUrl": "https://www.cooley.com/Events/Series/Legal-Insights-CLE-Webinar-Series",
+      "targetPersonas": null,
+      "evidence": {
+        "quote": "December 2, 2026 – Legal Ethics: What You Need to Know for 2027 – Including Legal Ethics and Use of AI",
+        "url": "https://www.cooley.com/Events/Series/Legal-Insights-CLE-Webinar-Series"
+      }
+    }
+  ],
+  "journals": [
+    {
+      "name": "ABA Journal",
+      "publisher": "American Bar Association",
+      "url": "https://www.abajournal.com/",
+      "whatItCovers": "Legal news, analysis, and commentary covering the courts and the business of law.",
+      "audience": null,
+      "evidence": {
+        "quote": "Legal news, analysis, and commentary from the ABA Journal, the flagship magazine of the American Bar Association, covering the courts and the business of law.",
+        "url": "https://www.abajournal.com/"
+      }
+    },
+    {
+      "name": "Law360",
+      "publisher": "Portfolio Media, Inc.",
+      "url": "https://www.law360.com/",
+      "whatItCovers": "News and analysis on legal developments including litigation filings, case settlements, verdicts, regulation, enforcement, legislation, corporate deals, and business of law.",
+      "audience": null,
+      "evidence": {
+        "quote": "News and analysis on legal developments including litigation filings, case settlements, verdicts, regulation, enforcement, legislation, corporate deals, and business of law.",
+        "url": "https://www.law360.com/"
+      }
+    },
+    {
+      "name": "Law.com",
+      "publisher": "ALM Global, LLC (Law.com)",
+      "url": "https://www.law.com/",
+      "whatItCovers": "Expert insight, industry analysis, proprietary data and litigation tracking and trends for legal professionals.",
+      "audience": "legal professionals",
+      "evidence": {
+        "quote": "Expert insight, industry analysis, proprietary data and litigation tracking and trends to help legal professionals understand the market and act with confidence.",
+        "url": "https://www.law.com/"
+      }
+    },
+    {
+      "name": "Legal Management (ALA magazine)",
+      "publisher": "Association of Legal Administrators (ALA)",
+      "url": "https://www.alanet.org/legal-management",
+      "whatItCovers": "ALA's flagship publication covering everything related to running the business of a successful law firm.",
+      "audience": null,
+      "evidence": {
+        "quote": "ALA's flagship publication is published digitally 10 times a year and covers everything related to running the business of a successful law firm.",
+        "url": "https://www.alanet.org/legal-management"
+      }
+    },
+    {
+      "name": "Corporate Counsel",
+      "publisher": "ALM Global, LLC (Law.com)",
+      "url": "https://www.law.com/corpcounsel/",
+      "whatItCovers": "News, analysis, and insights for in-house counsel and their legal departments.",
+      "audience": "in-house counsel and their legal departments",
+      "evidence": {
+        "quote": "Providing news, analysis, and insights for in-house counsel and their legal departments.",
+        "url": "https://www.law.com/corpcounsel/"
+      }
+    },
+    {
+      "name": "Texas Lawyer",
+      "publisher": "ALM Global, LLC (Law.com)",
+      "url": "https://www.law.com/texaslawyer/",
+      "whatItCovers": "News, analysis, and competitive intelligence on the biggest developments impacting the Texas legal community.",
+      "audience": "Texas legal community",
+      "evidence": {
+        "quote": "News, analysis, and competitive intelligence on the biggest developments impacting the Texas legal community.",
+        "url": "https://www.law.com/texaslawyer/"
+      }
+    },
+    {
+      "name": "Bloomberg Law News",
+      "publisher": "Bloomberg Industry Group, Inc.",
+      "url": "https://news.bloomberglaw.com/",
+      "whatItCovers": "News on legal developments and critical insights from Bloomberg Law.",
+      "audience": null,
+      "evidence": {
+        "quote": "Stay ahead of legal developments and gain critical insights with news from Bloomberg Law.",
+        "url": "https://news.bloomberglaw.com/"
+      }
+    }
+  ]
+}

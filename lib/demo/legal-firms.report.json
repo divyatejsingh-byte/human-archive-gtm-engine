@@ -1,0 +1,698 @@
+[
+  {
+    "firm": "Taft Stettinius & Hollister LLP",
+    "field": "growth[1]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Taft Stettinius & Hollister LLP",
+    "field": "growth[0]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Taft Stettinius & Hollister LLP",
+    "field": "growth[2]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Taft Stettinius & Hollister LLP",
+    "field": "tech[0]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Taft Stettinius & Hollister LLP",
+    "field": "offices",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Taft Stettinius & Hollister LLP",
+    "field": "headcount",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Taft Stettinius & Hollister LLP",
+    "field": "revenue",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Taft Stettinius & Hollister LLP",
+    "field": "marketing_team",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Taft Stettinius & Hollister LLP",
+    "field": "leader",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "FBT Gibbons LLP (formerly Frost Brown Todd LLP)",
+    "field": "growth[1]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "FBT Gibbons LLP (formerly Frost Brown Todd LLP)",
+    "field": "growth[2]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "FBT Gibbons LLP (formerly Frost Brown Todd LLP)",
+    "field": "growth[0]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "FBT Gibbons LLP (formerly Frost Brown Todd LLP)",
+    "field": "offices",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "FBT Gibbons LLP (formerly Frost Brown Todd LLP)",
+    "field": "headcount",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "FBT Gibbons LLP (formerly Frost Brown Todd LLP)",
+    "field": "marketing_team",
+    "ok": false,
+    "why": "page not readable (HTTP 403)"
+  },
+  {
+    "firm": "FBT Gibbons LLP (formerly Frost Brown Todd LLP)",
+    "field": "leader",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Dinsmore & Shohl LLP",
+    "field": "growth[0]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Dinsmore & Shohl LLP",
+    "field": "growth[1]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Dinsmore & Shohl LLP",
+    "field": "offices",
+    "ok": false,
+    "why": "missing quote or url"
+  },
+  {
+    "firm": "Dinsmore & Shohl LLP",
+    "field": "headcount",
+    "ok": false,
+    "why": "missing quote or url"
+  },
+  {
+    "firm": "Dinsmore & Shohl LLP",
+    "field": "revenue",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Dinsmore & Shohl LLP",
+    "field": "leader",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Bricker Graydon Wyatt LLP (successor to Wyatt, Tarrant & Combs LLP)",
+    "field": "growth[1]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Bricker Graydon Wyatt LLP (successor to Wyatt, Tarrant & Combs LLP)",
+    "field": "growth[0]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Bricker Graydon Wyatt LLP (successor to Wyatt, Tarrant & Combs LLP)",
+    "field": "offices",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Bricker Graydon Wyatt LLP (successor to Wyatt, Tarrant & Combs LLP)",
+    "field": "headcount",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Barnes & Thornburg LLP",
+    "field": "growth[0]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Barnes & Thornburg LLP",
+    "field": "growth[1]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Barnes & Thornburg LLP",
+    "field": "growth[2]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Barnes & Thornburg LLP",
+    "field": "offices",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Barnes & Thornburg LLP",
+    "field": "headcount",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Barnes & Thornburg LLP",
+    "field": "marketing_team",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Barnes & Thornburg LLP",
+    "field": "leader",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Stinson LLP",
+    "field": "growth[0]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Stinson LLP",
+    "field": "growth[2]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Stinson LLP",
+    "field": "growth[1]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Stinson LLP",
+    "field": "tech[0]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Stinson LLP",
+    "field": "tech[1]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Stinson LLP",
+    "field": "offices",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Stinson LLP",
+    "field": "headcount",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Stinson LLP",
+    "field": "revenue",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Stinson LLP",
+    "field": "marketing_team",
+    "ok": false,
+    "why": "quote not found on page: \"jon mattson chief marketing and business development officer\""
+  },
+  {
+    "firm": "Stinson LLP",
+    "field": "leader",
+    "ok": false,
+    "why": "quote not found on page: \"allison m. murdock managing partner\""
+  },
+  {
+    "firm": "Lathrop GPM LLP",
+    "field": "growth[0]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Lathrop GPM LLP",
+    "field": "growth[1]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Lathrop GPM LLP",
+    "field": "growth[2]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Lathrop GPM LLP",
+    "field": "offices",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Lathrop GPM LLP",
+    "field": "headcount",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Lathrop GPM LLP",
+    "field": "leader",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Spencer Fane LLP",
+    "field": "growth[0]",
+    "ok": true,
+    "why": "confirmed in a real browser"
+  },
+  {
+    "firm": "Spencer Fane LLP",
+    "field": "growth[2]",
+    "ok": true,
+    "why": "confirmed in a real browser"
+  },
+  {
+    "firm": "Spencer Fane LLP",
+    "field": "growth[1]",
+    "ok": true,
+    "why": "confirmed in a real browser"
+  },
+  {
+    "firm": "Spencer Fane LLP",
+    "field": "offices",
+    "ok": true,
+    "why": "confirmed in a real browser"
+  },
+  {
+    "firm": "Spencer Fane LLP",
+    "field": "headcount",
+    "ok": true,
+    "why": "confirmed in a real browser"
+  },
+  {
+    "firm": "Spencer Fane LLP",
+    "field": "revenue",
+    "ok": true,
+    "why": "confirmed in a real browser"
+  },
+  {
+    "firm": "Spencer Fane LLP",
+    "field": "marketing_team",
+    "ok": true,
+    "why": "confirmed in a real browser"
+  },
+  {
+    "firm": "Spencer Fane LLP",
+    "field": "leader",
+    "ok": true,
+    "why": "confirmed in a real browser"
+  },
+  {
+    "firm": "Husch Blackwell LLP",
+    "field": "growth[0]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Husch Blackwell LLP",
+    "field": "growth[1]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Husch Blackwell LLP",
+    "field": "growth[2]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Husch Blackwell LLP",
+    "field": "tech[1]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Husch Blackwell LLP",
+    "field": "tech[0]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Husch Blackwell LLP",
+    "field": "offices",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Husch Blackwell LLP",
+    "field": "headcount",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Husch Blackwell LLP",
+    "field": "revenue",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Husch Blackwell LLP",
+    "field": "marketing_team",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Husch Blackwell LLP",
+    "field": "leader",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Armstrong Teasdale LLP",
+    "field": "growth[0]",
+    "ok": true,
+    "why": "confirmed in a real browser"
+  },
+  {
+    "firm": "Armstrong Teasdale LLP",
+    "field": "growth[1]",
+    "ok": true,
+    "why": "confirmed in a real browser"
+  },
+  {
+    "firm": "Armstrong Teasdale LLP",
+    "field": "growth[2]",
+    "ok": true,
+    "why": "confirmed in a real browser"
+  },
+  {
+    "firm": "Armstrong Teasdale LLP",
+    "field": "offices",
+    "ok": true,
+    "why": "confirmed in a real browser"
+  },
+  {
+    "firm": "Armstrong Teasdale LLP",
+    "field": "headcount",
+    "ok": true,
+    "why": "confirmed in a real browser"
+  },
+  {
+    "firm": "Armstrong Teasdale LLP",
+    "field": "revenue",
+    "ok": true,
+    "why": "confirmed in a real browser"
+  },
+  {
+    "firm": "Armstrong Teasdale LLP",
+    "field": "marketing_team",
+    "ok": true,
+    "why": "confirmed in a real browser"
+  },
+  {
+    "firm": "Armstrong Teasdale LLP",
+    "field": "leader",
+    "ok": false,
+    "why": "page not readable (HTTP 403)"
+  },
+  {
+    "firm": "Bass, Berry & Sims PLC",
+    "field": "growth[1]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Bass, Berry & Sims PLC",
+    "field": "growth[2]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Bass, Berry & Sims PLC",
+    "field": "growth[0]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Bass, Berry & Sims PLC",
+    "field": "tech[0]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Bass, Berry & Sims PLC",
+    "field": "offices",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Bass, Berry & Sims PLC",
+    "field": "headcount",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Bass, Berry & Sims PLC",
+    "field": "marketing_team",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Bass, Berry & Sims PLC",
+    "field": "leader",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Adams and Reese LLP",
+    "field": "growth[0]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Adams and Reese LLP",
+    "field": "growth[2]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Adams and Reese LLP",
+    "field": "growth[1]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Adams and Reese LLP",
+    "field": "tech[1]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Adams and Reese LLP",
+    "field": "tech[0]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Adams and Reese LLP",
+    "field": "offices",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Adams and Reese LLP",
+    "field": "headcount",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Adams and Reese LLP",
+    "field": "revenue",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Adams and Reese LLP",
+    "field": "marketing_team",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Adams and Reese LLP",
+    "field": "leader",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Offit Kurman, P.A.",
+    "field": "growth[1]",
+    "ok": false,
+    "why": "page not readable (HTTP 403)"
+  },
+  {
+    "firm": "Offit Kurman, P.A.",
+    "field": "growth[2]",
+    "ok": false,
+    "why": "page not readable (HTTP 403)"
+  },
+  {
+    "firm": "Offit Kurman, P.A.",
+    "field": "growth[0]",
+    "ok": false,
+    "why": "page not readable (HTTP 403)"
+  },
+  {
+    "firm": "Offit Kurman, P.A.",
+    "field": "tech[0]",
+    "ok": false,
+    "why": "page not readable (HTTP 403)"
+  },
+  {
+    "firm": "Offit Kurman, P.A.",
+    "field": "offices",
+    "ok": false,
+    "why": "page not readable (HTTP 403)"
+  },
+  {
+    "firm": "Offit Kurman, P.A.",
+    "field": "headcount",
+    "ok": false,
+    "why": "page not readable (HTTP 403)"
+  },
+  {
+    "firm": "Offit Kurman, P.A.",
+    "field": "marketing_team",
+    "ok": false,
+    "why": "page not readable (HTTP 403)"
+  },
+  {
+    "firm": "Offit Kurman, P.A.",
+    "field": "leader",
+    "ok": false,
+    "why": "page not readable (HTTP 403)"
+  },
+  {
+    "firm": "Whiteford, Taylor & Preston LLP",
+    "field": "growth[1]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Whiteford, Taylor & Preston LLP",
+    "field": "growth[0]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Whiteford, Taylor & Preston LLP",
+    "field": "growth[2]",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Whiteford, Taylor & Preston LLP",
+    "field": "offices",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Whiteford, Taylor & Preston LLP",
+    "field": "headcount",
+    "ok": false,
+    "why": "quote too short"
+  },
+  {
+    "firm": "Whiteford, Taylor & Preston LLP",
+    "field": "marketing_team",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Whiteford, Taylor & Preston LLP",
+    "field": "leader",
+    "ok": true,
+    "why": "found"
+  },
+  {
+    "firm": "Hinckley, Allen & Snyder LLP (Hinckley Allen)",
+    "field": "growth[1]",
+    "ok": false,
+    "why": "page not readable (HTTP 403)"
+  },
+  {
+    "firm": "Hinckley, Allen & Snyder LLP (Hinckley Allen)",
+    "field": "growth[2]",
+    "ok": false,
+    "why": "page not readable (HTTP 403)"
+  },
+  {
+    "firm": "Hinckley, Allen & Snyder LLP (Hinckley Allen)",
+    "field": "growth[0]",
+    "ok": false,
+    "why": "page not readable (HTTP 403)"
+  },
+  {
+    "firm": "Hinckley, Allen & Snyder LLP (Hinckley Allen)",
+    "field": "offices",
+    "ok": false,
+    "why": "page not readable (HTTP 403)"
+  },
+  {
+    "firm": "Hinckley, Allen & Snyder LLP (Hinckley Allen)",
+    "field": "headcount",
+    "ok": false,
+    "why": "quote too short"
+  },
+  {
+    "firm": "Hinckley, Allen & Snyder LLP (Hinckley Allen)",
+    "field": "revenue",
+    "ok": false,
+    "why": "page not readable (HTTP 403)"
+  },
+  {
+    "firm": "Hinckley, Allen & Snyder LLP (Hinckley Allen)",
+    "field": "marketing_team",
+    "ok": false,
+    "why": "page not readable (HTTP 403)"
+  },
+  {
+    "firm": "Hinckley, Allen & Snyder LLP (Hinckley Allen)",
+    "field": "leader",
+    "ok": false,
+    "why": "page not readable (HTTP 403)"
+  }
+]

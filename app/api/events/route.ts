@@ -26,6 +26,8 @@ export async function GET(req: Request) {
     dueIndustries(new Date(Date.now() - 7 * 86_400_000)),
   ]);
   const counts = await db.industryEvent.groupBy({ by: ["status"], _count: { _all: true } });
+  // Where the pipeline sits (Company has no state column, so geography is country-level: US vs elsewhere). hotStates stays empty until one exists.
+  const [pipelineTotal, pipelineUs] = await Promise.all([db.company.count({ where: { rejected: false } }), db.company.count({ where: { rejected: false, hqCountry: "US" } })]);
   const base = process.env.APP_URL?.replace(/\/$/, "") || new URL(req.url).origin;
   const token = icsToken();
   return NextResponse.json({
@@ -35,6 +37,8 @@ export async function GET(req: Request) {
       targetPersonas: e.targetPersonas, recommendedPlay: e.recommendedPlay, competitorsPresent: parseJSON<string[]>(e.competitorsPresent, []),
       status: e.status, lastSyncedAt: e.lastSyncedAt,
     })),
+    now: new Date().toISOString(),
+    pipeline: { total: pipelineTotal, us: pipelineUs, hotStates: [] as string[] },
     counts: Object.fromEntries(counts.map((c) => [c.status, c._count._all])),
     industries: icp.target_verticals.filter((v) => v.key !== "other").map((v) => ({ key: v.key, label: v.label })),
     types: EVENT_TYPES,

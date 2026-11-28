@@ -2,60 +2,112 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Calm, editorial B2B workspace: warm-neutral canvas, 1px hairlines, one blue accent, no gradients or glows.
+ * Colours are space-separated RGB triplets so Tailwind opacity modifiers keep working. Dark values follow the system setting.
+ */
 :root {
-  --paper: #faf8f4;
-  --sand: #efebe4;
-  --ink: #17140f;
-  --body: #3d3932;
-  --meta: #6f695f;
-  --hairline: #e4dfd7;
-  --cobalt: #1d3ce0;
-  --lavender: #e3d7ff;
+  --canvas: 250 250 250;       /* #FAFAFA */
+  --surface: 255 255 255;
+  --sand: 244 244 245;
+  --hairline: 229 231 235;     /* #E5E7EB */
+  --ink: 17 19 24;
+  --body: 63 67 80;
+  --meta: 107 112 128;
+  --cobalt: 47 75 216;
+  --cobalt-dark: 36 58 176;
+  --lavender: 238 241 253;
+
+  --slate-50: 250 250 250; --slate-100: 244 244 245; --slate-200: 229 231 235; --slate-300: 209 213 219; --slate-400: 156 163 175;
+  --slate-500: 107 112 128; --slate-600: 82 87 102; --slate-700: 63 67 80; --slate-800: 39 42 51; --slate-900: 17 19 24; --slate-950: 11 12 16;
+
+  --indigo-50: 241 244 253; --indigo-100: 226 232 251; --indigo-200: 202 213 248; --indigo-300: 160 178 241; --indigo-400: 112 135 230;
+  --indigo-500: 76 103 222; --indigo-600: 47 75 216; --indigo-700: 36 58 176; --indigo-800: 29 47 140; --indigo-900: 24 38 110;
+
+  --emerald-50: 240 249 245; --emerald-100: 214 241 227; --emerald-200: 186 230 208; --emerald-500: 46 158 107; --emerald-600: 23 121 79; --emerald-700: 18 96 64;
+  --amber-50: 255 250 235; --amber-100: 253 240 190; --amber-200: 244 224 140; --amber-500: 217 164 6; --amber-600: 148 100 0; --amber-700: 122 82 0;
+  --rose-50: 254 242 238; --rose-100: 253 224 214; --rose-200: 248 200 182; --rose-500: 217 87 59; --rose-600: 184 58 34; --rose-700: 148 46 27;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --canvas: 15 17 21;          /* #0F1115 */
+    --surface: 21 24 29;
+    --sand: 27 31 38;
+    --hairline: 38 41 48;        /* #262930 */
+    --ink: 236 238 242;
+    --body: 184 189 201;
+    --meta: 138 144 160;
+    --cobalt: 131 148 240;
+    --cobalt-dark: 148 163 245;
+    --lavender: 28 33 58;
+
+    --slate-50: 18 21 26; --slate-100: 27 31 38; --slate-200: 38 41 48; --slate-300: 52 56 67; --slate-400: 107 114 133;
+    --slate-500: 138 144 160; --slate-600: 163 169 184; --slate-700: 195 200 212; --slate-800: 221 224 232; --slate-900: 236 238 242; --slate-950: 246 247 249;
+
+    --indigo-50: 26 31 58; --indigo-100: 35 42 82; --indigo-200: 46 56 104; --indigo-300: 67 82 168; --indigo-400: 111 130 232;
+    --indigo-500: 131 148 240; --indigo-600: 148 163 245; --indigo-700: 169 181 248; --indigo-800: 193 201 250; --indigo-900: 216 221 252;
+
+    --emerald-50: 16 38 28; --emerald-100: 20 52 42; --emerald-200: 29 74 56; --emerald-500: 61 190 138; --emerald-600: 82 207 156; --emerald-700: 123 224 182;
+    --amber-50: 43 34 16; --amber-100: 58 45 18; --amber-200: 90 69 24; --amber-500: 224 177 58; --amber-600: 237 191 85; --amber-700: 244 209 132;
+    --rose-50: 45 25 20; --rose-100: 60 32 26; --rose-200: 94 48 39; --rose-500: 226 122 98; --rose-600: 238 144 120; --rose-700: 244 173 154;
+  }
 }
 
 html, body { height: 100%; }
 body {
-  background: var(--paper);
-  color: var(--body);
+  background: rgb(var(--canvas));
+  color: rgb(var(--body));
   font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
-  font-size: 15px;
+  font-size: 14.5px;
+  line-height: 1.5;
 }
 
-/* Sortment headline style: Bricolage Grotesque, semi-bold, tight tracking. */
-h1, h2, h3, h4 { color: var(--ink); font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif; font-weight: 600; letter-spacing: -0.02em; }
-h1 { letter-spacing: -0.04em; }
+/* Headings: same family as the text, tighter tracking. Hierarchy comes from size and weight, not colour. */
+h1, h2, h3, h4 { color: rgb(var(--ink)); font-weight: 600; letter-spacing: -0.015em; }
+h1 { letter-spacing: -0.025em; }
 h4 { font-size: 0.95rem; }
+a { color: inherit; }
 
-/* Small caps labels use Geist Mono, like sortment.ai's eyebrow text. */
-.eyebrow { font-family: var(--font-mono), ui-monospace, monospace; font-size: 11.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--meta); }
-thead th { font-family: var(--font-mono), ui-monospace, monospace; font-size: 11px !important; font-weight: 500; letter-spacing: 0.06em; color: var(--meta); }
+/* Small labels. */
+.eyebrow { font-family: var(--font-mono), ui-monospace, monospace; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: rgb(var(--meta)); }
+thead th { font-size: 11.5px !important; font-weight: 500; letter-spacing: 0.02em; color: rgb(var(--meta)); }
 
-/* Buttons are pills, as on sortment.ai. Cards, tabs and chips that opt into other radii are untouched. */
-button.rounded-md, a.rounded-md { border-radius: 9999px; }
+/* Buttons keep a soft, small radius (not pills). */
+button.rounded-md, a.rounded-md { border-radius: 8px; }
 
+input, select, textarea { border-color: rgb(var(--slate-300)); background: rgb(var(--surface)); color: rgb(var(--ink)); }
 input:focus, textarea:focus, select:focus {
   outline: none;
-  border-color: var(--ink);
-  box-shadow: 0 0 0 3px var(--lavender);
+  border-color: rgb(var(--cobalt));
+  box-shadow: 0 0 0 3px rgb(var(--indigo-100));
 }
-input, select, textarea { border-color: #d6d0c5; background: #fff; }
+::placeholder { color: rgb(var(--slate-400)); }
 
 @layer components {
-  .btn-primary { @apply rounded-full bg-ink font-medium text-white transition-colors hover:bg-slate-700 disabled:opacity-50; }
-  .btn-secondary { @apply rounded-full border border-slate-300 bg-transparent font-medium text-ink transition-colors hover:bg-slate-100 disabled:opacity-50; }
-  .btn-hero { @apply rounded-full bg-ink font-medium text-white transition-colors hover:bg-slate-700; }
-  .card { @apply rounded-2xl border bg-white shadow-xs; }
-  .pill { @apply inline-block rounded-full border px-2.5 py-0.5 text-xs font-medium; }
+  .btn-primary { @apply rounded-lg bg-ink font-medium text-canvas transition-colors hover:opacity-85 disabled:opacity-50; }
+  .btn-secondary { @apply rounded-lg border border-slate-300 bg-transparent font-medium text-ink transition-colors hover:bg-slate-100 disabled:opacity-50; }
+  .btn-hero { @apply rounded-lg bg-ink font-medium text-canvas transition-colors hover:opacity-85; }
+  .card { @apply rounded-xl border bg-surface; }
+  .pill { @apply inline-block rounded-full border px-2 py-0.5 text-xs font-medium; }
   .pill-ok { @apply border-emerald-200 bg-emerald-50 text-emerald-600; }
   .pill-warn { @apply border-amber-200 bg-amber-50 text-amber-600; }
   .pill-bad { @apply border-rose-200 bg-rose-50 text-rose-600; }
   .pill-brand { @apply border-indigo-200 bg-indigo-50 text-indigo-700; }
   .pill-neutral { @apply border-slate-200 bg-slate-100 text-slate-600; }
+  /* A page: one primary job, generous spacing. */
+  .page { @apply mx-auto w-full max-w-6xl px-6 py-8 sm:px-8; }
+  .page-title { @apply text-2xl; }
+  .page-lead { @apply mt-1.5 max-w-2xl text-[14.5px] text-slate-600; }
+  .section { @apply mt-8; }
 }
 
-/* Soft lavender-to-peach frame, used around feature panels on sortment.ai. */
-.frame-glow { background: linear-gradient(135deg, #e3d7ff 0%, #f1dfe8 50%, #ffd8c2 100%); border-radius: 28px; padding: 10px; }
+/* Hard-coded white surfaces and filled buttons follow the theme. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .bg-white { background-color: rgb(var(--surface)); }
+  :root:not([data-theme="light"]) .bg-ink.text-white { color: rgb(var(--canvas)); }
+}
 
 /* Label/value lists: the value column may shrink and long values wrap instead of running off the card. */
 .facts-grid > dt { line-height: 1.5; }
@@ -64,3 +116,6 @@ input, select, textarea { border-color: #d6d0c5; background: #fff; }
 .pill { max-width: 100%; }
 /* Headings and body copy never push a card wider than its column. */
 h1, h2, h3, p { overflow-wrap: break-word; }
+
+/* Thin, quiet scrollbars. */
+* { scrollbar-width: thin; scrollbar-color: rgb(var(--slate-300)) transparent; }

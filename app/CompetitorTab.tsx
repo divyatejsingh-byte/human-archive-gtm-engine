@@ -3,7 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import OpportunityMap, { SectorStatus } from "./OpportunityMap";
 import SectorDialog, { Criteria } from "./SectorDialog";
+import MarketNarrative from "./MarketNarrative";
 import { CompanyAvatar } from "./Visuals";
+import { useDemo } from "./demo-context";
+import { SECTORS, sectorDef, servesSector, type SectorId } from "../lib/market-narrative";
 
 interface Item { title: string; detail: string; evidence_competitors: string[] }
 interface Quote { quote: string; source: string; source_url: string; theme: string; added_at?: string; new_in_sync?: boolean }
@@ -25,26 +28,15 @@ interface Whitespace {
 interface Run { id: string; status: string; total: number; done: number; currentName: string | null; errors: string[] }
 interface Data { categories: Record<string, string>; gemini: boolean; competitors: Competitor[]; whitespace: Whitespace | null; run: Run | null; sync: SyncInfo }
 
-/* Sector grouping for the filter and pill emphasis. Traditional-service sectors get the brand (indigo) pill: that's Sortment's beachhead. */
+/* Sector grouping for the table filter. */
 const TRADITIONAL_RE = /(home services|hvac|plumb|electrical|roofing|accounting|cpa|law firm|legal|insurance|financial advis|local services|solo|mid-size)/i;
 const GROUPS: Record<string, RegExp> = {
   consumer: /(consumer|ai compan|d2c|e-?commerce|creator|mobile|gaming|fintech)/i,
   traditional: TRADITIONAL_RE,
   enterprise: /(enterprise|fortune|b2b|saas|data-mature|mid-market|tech startups|warehouse-first|healthcare|financial services)/i,
 };
-const SECTOR_FILTERS: [string, string][] = [["all", "All Sectors"], ["consumer", "Consumer Tech & AI"], ["traditional", "Traditional Services"], ["enterprise", "Enterprise SaaS"]];
+const SECTOR_FILTERS: [string, string][] = [["all", "All sectors"], ["consumer", "Consumer tech and AI"], ["traditional", "Traditional services"], ["enterprise", "Enterprise SaaS"]];
 const inGroup = (tags: string[], g: string) => g === "all" || tags.some((t) => GROUPS[g]?.test(t));
-
-function SectorPills({ tags, className = "" }: { tags: string[]; className?: string }) {
-  if (!tags.length) return <span className="text-xs text-slate-400">not yet identified</span>;
-  return (
-    <div className={`flex flex-wrap gap-1 ${className}`}>
-      {tags.map((t) => (
-        <span key={t} className={`inline-block whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-medium ${TRADITIONAL_RE.test(t) ? "border-indigo-200 bg-indigo-50 text-indigo-600" : "border-slate-200 bg-slate-50 text-slate-600"}`}>{t}</span>
-      ))}
-    </div>
-  );
-}
 
 function until(iso: string | null): string {
   if (!iso) return "–";
@@ -58,65 +50,71 @@ const THEME_LABEL: Record<string, string> = {
   steep_learning_curve: "Steep learning curve", implementation_time: "Long implementation", shelfware: "Unused features / shelfware",
   pricing_overages: "Pricing overages / contracts", syncing_issues: "Syncing issues", poor_deliverability: "Poor deliverability",
 };
-const CAT_COLOR: Record<string, string> = {
-  enterprise_martech: "bg-indigo-50 text-indigo-600 border border-indigo-200", warehouse_native: "bg-violet-50 text-violet-700 border border-violet-200",
-  vertical_incumbent: "bg-slate-100 text-slate-700 border border-slate-200", smb_email_crm: "bg-white text-slate-600 border border-slate-300",
-};
 const SOURCE_BADGE: Record<string, { label: string; cls: string; title: string }> = {
-  starter: { label: "starter · unverified", cls: "bg-amber-50 text-amber-600 border border-amber-200", title: "Hypotheses from your brief. Refresh to ground them in real pages and reviews." },
-  mock: { label: "scraped · heuristic", cls: "bg-indigo-50 text-indigo-600 border border-indigo-200", title: "Real pages and review snippets; no Gemini key, so text fields are the earlier profile." },
-  gemini: { label: "scraped · Gemini", cls: "bg-emerald-50 text-emerald-600 border border-emerald-200", title: "Analyzed by Gemini from scraped pages and review snippets." },
-  pending: { label: "not analyzed", cls: "bg-slate-100 text-slate-600", title: "Added by you; run Refresh." },
+  starter: { label: "starter, unverified", cls: "pill-warn", title: "Hypotheses from your brief. Refresh to ground them in real pages and reviews." },
+  mock: { label: "scraped, heuristic", cls: "pill-brand", title: "Real pages and review snippets; no Gemini key, so text fields are the earlier profile." },
+  gemini: { label: "scraped, Gemini", cls: "pill-ok", title: "Analysed by Gemini from scraped pages and review snippets." },
+  pending: { label: "not analysed", cls: "pill-neutral", title: "Added by you; run Refresh." },
 };
 const ago = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : "never");
-const input = "w-full rounded border px-2 py-1.5 text-sm";
-
-function Pill({ cls, children, title }: { cls: string; children: React.ReactNode; title?: string }) {
-  return <span title={title} className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${cls}`}>{children}</span>;
-}
+const input = "w-full rounded-md border px-2 py-1.5 text-sm";
 
 function ScoreBar({ score }: { score: number | null }) {
-  if (score == null) return <span className="text-xs text-slate-400">–</span>;
-  const color = score >= 80 ? "#17794F" : score >= 60 ? "#C98A04" : "#6F695F";
+  if (score == null) return <span className="text-xs text-meta">–</span>;
+  const bar = score >= 80 ? "bg-emerald-600" : score >= 60 ? "bg-amber-500" : "bg-slate-400";
   return (
     <div className="flex items-center gap-2" title="How poorly this competitor serves lean 1-4 person teams at traditional US service enterprises (higher = more whitespace for Sortment)">
-      <div className="h-1.5 w-16 rounded bg-slate-100"><div className="h-1.5 rounded" style={{ width: `${score}%`, background: color }} /></div>
-      <span className="text-xs font-semibold tabular-nums" style={{ color }}>{score}</span>
+      <div className="h-1.5 w-16 rounded bg-slate-100"><div className={`h-1.5 rounded ${bar}`} style={{ width: `${score}%` }} /></div>
+      <span className="text-xs tabular-nums text-ink">{score}</span>
     </div>
   );
 }
 
-const WS_CARDS: { key: keyof Pick<Whitespace, "underservedSegments" | "unmetProductGaps" | "pricingModelGaps" | "recommendedGtmWedges">; kicker: string; color: string }[] = [
-  { key: "underservedSegments", kicker: "Underserved segment", color: "border-l-indigo-500" },
-  { key: "unmetProductGaps", kicker: "Unmet product gap", color: "border-l-violet-500" },
-  { key: "pricingModelGaps", kicker: "Pricing model gap", color: "border-l-amber-500" },
-  { key: "recommendedGtmWedges", kicker: "Recommended GTM wedge", color: "border-l-emerald-500" },
+/** A quiet, collapsed-by-default section. */
+function Disclosure({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <details className="card group">
+      <summary className="flex cursor-pointer list-none items-center gap-3 px-6 py-4 [&::-webkit-details-marker]:hidden">
+        <svg aria-hidden viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0 text-meta transition-transform group-open:rotate-90" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M6 3l5 5-5 5" /></svg>
+        <span className="text-sm font-medium text-ink">{title}</span>
+        {hint && <span className="text-xs text-meta">{hint}</span>}
+      </summary>
+      <div className="border-t px-6 py-6">{children}</div>
+    </details>
+  );
+}
+
+const WS_CARDS: { key: keyof Pick<Whitespace, "underservedSegments" | "unmetProductGaps" | "pricingModelGaps" | "recommendedGtmWedges">; kicker: string }[] = [
+  { key: "underservedSegments", kicker: "Underserved segment" },
+  { key: "unmetProductGaps", kicker: "Unmet product gap" },
+  { key: "pricingModelGaps", kicker: "Pricing model gap" },
+  { key: "recommendedGtmWedges", kicker: "Recommended GTM wedge" },
 ];
 
-function WhitespaceCard({ kicker, color, items }: { kicker: string; color: string; items: Item[] }) {
+function WhitespaceCard({ kicker, items }: { kicker: string; items: Item[] }) {
   const [open, setOpen] = useState(false);
   const [top, ...rest] = items;
   return (
-    <div className={`rounded-2xl border border-l-4 bg-white p-4 ${color}`}>
-      <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">{kicker}</div>
+    <div className="card p-6">
+      <div className="eyebrow">{kicker}</div>
       {top ? (
         <>
-          <div className="mt-1 text-sm font-semibold leading-snug">{top.title}</div>
-          <p className="mt-1 text-xs text-slate-600">{top.detail}</p>
-          {top.evidence_competitors.length > 0 && <p className="mt-1.5 text-[11px] text-slate-400">Gap seen in: {top.evidence_competitors.join(", ")}</p>}
+          <div className="mt-2 text-sm font-medium leading-snug text-ink">{top.title}</div>
+          <p className="mt-1.5 text-sm text-body">{top.detail}</p>
+          {top.evidence_competitors.length > 0 && <p className="mt-2 text-xs text-meta">Gap seen in: {top.evidence_competitors.join(", ")}</p>}
           {rest.length > 0 && (
             <>
-              <button onClick={() => setOpen(!open)} className="mt-2 text-xs text-cobalt underline">{open ? "hide" : `+${rest.length} more`}</button>
+              <button onClick={() => setOpen(!open)} className="mt-3 text-xs text-cobalt hover:underline">{open ? "Hide" : `Show ${rest.length} more`}</button>
               {open && rest.map((r) => (
-                <div key={r.title} className="mt-2 border-t pt-2">
-                  <div className="text-xs font-semibold">{r.title}</div>
-                  <p className="text-xs text-slate-600">{r.detail}</p>
+                <div key={r.title} className="mt-3 border-t pt-3">
+                  <div className="text-sm font-medium text-ink">{r.title}</div>
+                  <p className="mt-1 text-sm text-body">{r.detail}</p>
                 </div>
               ))}
             </>
           )}
         </>
-      ) : <p className="mt-1 text-xs text-slate-400">Nothing synthesized yet.</p>}
+      ) : <p className="mt-2 text-sm text-meta">No analysed data yet. Re-synthesize the market gaps under Data and refresh.</p>}
     </div>
   );
 }
@@ -124,6 +122,9 @@ function WhitespaceCard({ kicker, color, items }: { kicker: string; color: strin
 interface SectorRow { nicheKey: string; status: string; total: number; done: number; companyCount: number; goodFitCount: number }
 
 export default function CompetitorTab({ setToast, onFilterVertical, onOpenSector }: { setToast: (t: { msg: string; err?: boolean }) => void; onFilterVertical?: (label: string, keys: string[]) => void; onOpenSector?: (key: string) => void }) {
+  const { demo } = useDemo();
+  const [sector, setSector] = useState<SectorId>("legal");
+
   // Industry searches (on demand): which industries have been searched, and the dialog to start one.
   const [sectorInfo, setSectorInfo] = useState<{ searches: SectorRow[]; baseline: Criteria; serper: boolean; maxPerSearch: number } | null>(null);
   const [findDialog, setFindDialog] = useState<{ key: string; label: string } | null>(null);
@@ -243,202 +244,241 @@ export default function CompetitorTab({ setToast, onFilterVertical, onOpenSector
     await load();
   }
 
-  if (!data) return <div className="p-8 text-sm text-slate-500">Loading competitors…</div>;
+  if (!data) return <div className="p-8 text-sm text-meta">Loading competitors…</div>;
   const open = data.competitors.find((c) => c.id === openId) ?? null;
   const ws = data.whitespace;
   const run = data.run;
+  const def = sectorDef(sector) ?? SECTORS[0];
+  const sectorRivals = data.competitors.filter((c) => c.analysisSource !== "pending" && servesSector(c.sectorsServed, def));
+  const narrativeVersion = `${data.sync.lastFullSyncAt ?? ""}|${ws?.synthesizedAt ?? ""}|${data.competitors.length}`;
+  const sourceOf = (c: Competitor) => SOURCE_BADGE[c.analysisSource] ?? SOURCE_BADGE.pending;
 
   return (
-    <div className="min-h-0 flex-1 overflow-auto bg-slate-50 p-4">
-      <div className="mx-auto max-w-7xl space-y-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="mr-2">
-            <h2 className="text-3xl">Competitors</h2>
-            <p className="mt-1 text-[15px] text-slate-600">Who else sells to these firms, what they are good and bad at, and where Sortment has an opening.</p>
-          </div>
-          <Pill cls={data.gemini ? "bg-emerald-50 text-emerald-600 border border-emerald-200" : "bg-amber-50 text-amber-600 border border-amber-200"} title={data.gemini ? "" : "Add GEMINI_API_KEY for AI synthesis"}>{data.gemini ? "Gemini analysis" : "Gemini: off (heuristic mode)"}</Pill>
-          <div className="ml-auto flex gap-2">
-            <button onClick={() => setShowAdd(true)} className="rounded-md border bg-white shadow-xs px-3 py-1.5 text-sm hover:bg-slate-50">+ Add Competitor</button>
-            <button onClick={runAll} disabled={busy || running} className="rounded-md bg-ink px-3 py-1.5 text-sm text-white hover:bg-slate-700 disabled:opacity-50">{running ? "Refreshing…" : "Refresh all competitors"}</button>
-          </div>
-        </div>
+    <div className="min-h-0 flex-1 overflow-auto">
+      <div className="page">
+        <header>
+          <div className="eyebrow">Step 02</div>
+          <h2 className="page-title mt-1">Market and competitors</h2>
+          <p className="page-lead">Read what is changing in a sector, who else sells to these firms and where they fall short. Then open a rival.</p>
+        </header>
 
         {run && (running || run.errors.length > 0) && (
-          <div className={`rounded-lg border p-3 text-sm ${running ? "border-blue-200 bg-indigo-50" : "border-amber-200 bg-amber-50"}`}>
+          <div className="card mt-8 p-6 text-sm">
             {running ? (
               <>
-                <div className="flex justify-between gap-3"><span className="min-w-0 break-words"><b>Analyzing:</b> {run.currentName ?? "starting…"}</span><span className="tabular-nums">{run.done}/{run.total}</span></div>
-                <div className="mt-2 h-1.5 rounded bg-blue-100"><div className="h-1.5 rounded bg-blue-600 transition-all" style={{ width: `${(run.done / Math.max(1, run.total)) * 100}%` }} /></div>
+                <div className="flex justify-between gap-3"><span className="min-w-0 break-words text-ink">Analysing {run.currentName ?? "starting…"}</span><span className="tabular-nums text-meta">{run.done}/{run.total}</span></div>
+                <div className="mt-3 h-1.5 rounded bg-slate-100"><div className="h-1.5 rounded bg-cobalt transition-all" style={{ width: `${(run.done / Math.max(1, run.total)) * 100}%` }} /></div>
               </>
             ) : (
-              <><b>Last run finished with {run.errors.length} issue(s):</b><ul className="mt-1 list-disc pl-5 text-xs">{run.errors.map((e) => <li key={e}>{e}</li>)}</ul></>
+              <><span className="text-ink">The last run finished with {run.errors.length} issue{run.errors.length === 1 ? "" : "s"}</span><ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-meta">{run.errors.map((e) => <li key={e}>{e}</li>)}</ul></>
             )}
           </div>
         )}
 
-        {/* Auto-sync status */}
-        <div className="card flex flex-wrap items-center gap-x-6 gap-y-2 p-3 text-sm">
-          <span className="pill pill-brand" title="Competitors not analyzed in the last 5 days are refreshed automatically: website, new reviews, then whitespace.">Auto-refresh every {data.sync.intervalDays} days</span>
-          <button onClick={toggleAuto} role="switch" aria-checked={data.sync.autoSyncEnabled} className="flex items-center gap-2 text-xs font-medium text-slate-600">
-            <span className={`relative inline-block h-5 w-9 rounded-full transition-colors ${data.sync.autoSyncEnabled ? "bg-ink" : "bg-slate-300"}`}>
-              <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${data.sync.autoSyncEnabled ? "left-[18px]" : "left-0.5"}`} />
-            </span>
-            {data.sync.autoSyncEnabled ? "On" : "Off"}
-          </button>
-          <div className="text-xs text-meta">Last refreshed <b className="ml-1 text-ink">{ago(data.sync.lastFullSyncAt)}</b></div>
-          <div className="text-xs text-meta">
-            Next refresh{" "}
-            <b className="ml-1 text-ink">
-              {data.sync.dueCount > 0 ? `Overdue (${data.sync.dueCount} competitor${data.sync.dueCount === 1 ? "" : "s"})` : data.sync.nextSyncAt ? `${until(data.sync.nextSyncAt)} · ${new Date(data.sync.nextSyncAt).toLocaleDateString()}` : "–"}
-            </b>
-          </div>
-          <button onClick={syncDueNow} disabled={busy || running || data.sync.dueCount === 0} className="btn-secondary ml-auto px-3 py-1.5 text-sm" title={data.sync.dueCount === 0 ? "Nothing is past the 5-day window" : "Refresh every competitor that is due, even if Auto-Sync is off"}>
-            {running ? "Syncing…" : `Refresh overdue ones${data.sync.dueCount ? ` (${data.sync.dueCount})` : ""}`}
-          </button>
+        <div className="mt-8">
+          <MarketNarrative sector={sector} onSector={setSector} readOnly={demo} version={narrativeVersion} setToast={setToast} />
         </div>
 
-        {/* 1. Gaps in the market */}
-        <section>
-          <div className="mb-2 flex flex-wrap items-center gap-2">
-            <h3 className="text-sm font-semibold">Gaps in the market</h3>
-            {ws && <Pill cls={ws.source === "gemini" ? "bg-emerald-50 text-emerald-600 border border-emerald-200" : "bg-amber-50 text-amber-600 border border-amber-200"} title={ws.source === "gemini" ? "" : "Starter synthesis from your brief. Run the Top 10 analysis with a Gemini key to ground it."}>{ws.source === "gemini" ? `Gemini synthesis · ${ago(ws.synthesizedAt)}` : "starter · unverified"}</Pill>}
-            <button onClick={resynth} disabled={busy || running} className="ml-auto text-xs text-cobalt underline disabled:opacity-50">Re-synthesize</button>
-          </div>
-          {ws?.summary && <p className="mb-2 text-xs text-slate-500">{ws.summary}</p>}
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-            {WS_CARDS.map((c) => <WhitespaceCard key={c.key} kicker={c.kicker} color={c.color} items={ws?.[c.key] ?? []} />)}
-          </div>
+        {/* The one next step: open a rival. */}
+        <section className="mt-8" aria-label="Rivals in this sector">
+          <h3 className="text-base font-medium">Rivals in {def.label}</h3>
+          <p className="mt-1 text-sm text-meta">Open one for its battlecard: strengths, review quotes, case studies and our wedge against it.</p>
+          {sectorRivals.length ? (
+            <ul className="card mt-4 divide-y">
+              {sectorRivals.map((c) => (
+                <li key={c.id}>
+                  <button type="button" onClick={() => setOpenId(c.id)} className="flex w-full items-center gap-4 px-6 py-4 text-left transition-colors hover:bg-slate-50">
+                    <CompanyAvatar name={c.name} domain={c.domain} size={32} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium text-ink">{c.name}</span>
+                      <span className="block truncate text-xs text-meta">{data.categories[c.category] ?? c.category}{c.sectorsServed.length ? ` · ${c.sectorsServed.slice(0, 3).join(", ")}` : ""}</span>
+                    </span>
+                    {c.analysisSource === "starter" && <span className="pill pill-warn hidden sm:inline-block" title={sourceOf(c).title}>unverified</span>}
+                    <span className="hidden text-xs text-meta sm:block">{c.whitespaceScore != null ? `Opening ${c.whitespaceScore}` : ""}</span>
+                    <span className="text-xs text-cobalt">Open</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="card mt-4 p-6 text-sm text-meta">No analysed data yet. No analysed competitor is tagged for {def.label}. Open Data and refresh below and analyse the competitors; their sectors are read from their own websites.</p>
+          )}
         </section>
 
-        {/* 2. Matrix */}
-        <section className="rounded-2xl border bg-white shadow-xs">
-          <div className="flex flex-wrap items-center gap-2 border-b p-3">
-            <span className="text-sm font-semibold">Competitor matrix <span className="font-normal text-slate-400">· {data.competitors.filter((c) => inGroup(c.sectorsServed, sectorFilter)).length} of {data.competitors.length} shown · click a row for the battlecard</span></span>
-            <label className="ml-auto flex items-center gap-2 text-xs text-meta">Sector
-              <select value={sectorFilter} onChange={(e) => setSectorFilter(e.target.value)} className="rounded-md border bg-white px-2 py-1 text-sm text-slate-700">
-                {SECTOR_FILTERS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-              </select>
-            </label>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-                <tr><th className="px-3 py-2">Competitor</th><th className="hidden xl:table-cell">Sectors served</th><th>Category</th><th>Pricing floor / model</th><th>Top strength</th><th>Core weakness (reviews)</th><th>Opening for Sortment</th><th className="pr-3 text-right"> </th></tr>
-              </thead>
-              <tbody>
-                {data.competitors.filter((c) => inGroup(c.sectorsServed, sectorFilter)).map((c) => {
-                  const badge = SOURCE_BADGE[c.analysisSource] ?? SOURCE_BADGE.pending;
-                  return (
-                    <tr key={c.id} onClick={() => setOpenId(c.id)} className="cursor-pointer border-t align-top hover:bg-slate-50">
-                      <td className="px-3 py-2"><div className="flex items-start gap-2.5"><CompanyAvatar name={c.name} domain={c.domain} size={30} /><div className="min-w-0">
-                        <div className="font-medium">{c.name}</div>
-                        <div className="text-xs text-slate-500">{c.domain}</div>
-                        <SectorPills tags={c.sectorsServed} className="mt-1.5 xl:hidden" />
-                        <div className="mt-1.5 flex items-center gap-1.5"><Pill cls={badge.cls} title={badge.title}>{c.status === "scraping" ? "scraping…" : badge.label}</Pill>{c.due && c.status !== "scraping" && <span className="pill pill-warn text-[11px]" title="Past the 5-day refresh window">sync due</span>}</div>
-                      </div></div></td>
-                      <td className="hidden min-w-[260px] max-w-[320px] pr-3 xl:table-cell"><SectorPills tags={c.sectorsServed} /></td>
-                      <td className="pr-2"><Pill cls={CAT_COLOR[c.category] ?? "bg-slate-100 text-slate-700"}>{data.categories[c.category] ?? c.category}</Pill></td>
-                      <td className="max-w-[220px] pr-3 text-xs text-slate-600">{c.pricingModelSummary ?? "–"}</td>
-                      <td className="max-w-[200px] pr-3 text-xs text-slate-600">{c.strongPoints[0] ?? "–"}</td>
-                      <td className="max-w-[220px] pr-3 text-xs text-slate-600">{c.weakPoints[0] ?? "–"}</td>
-                      <td><ScoreBar score={c.whitespaceScore} /></td>
-                      <td className="pr-3 text-right"><button onClick={(e) => { e.stopPropagation(); rescrape(c.id); }} disabled={busy || running} className="rounded-md border px-2 py-1 text-xs hover:bg-slate-50 disabled:opacity-40">Refresh</button></td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </section>
+        {/* Everything else, collapsed. */}
+        <div className="mt-8 space-y-4">
+          <Disclosure title="All tracked competitors" hint={`${data.competitors.length} tracked`}>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-sm text-meta">{data.competitors.filter((c) => inGroup(c.sectorsServed, sectorFilter)).length} of {data.competitors.length} shown. Click a row for the battlecard.</span>
+              <label className="ml-auto flex items-center gap-2 text-xs text-meta">Sector
+                <select value={sectorFilter} onChange={(e) => setSectorFilter(e.target.value)} className="rounded-md border px-2 py-1 text-sm">
+                  {SECTOR_FILTERS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                </select>
+              </label>
+            </div>
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr><th className="py-2 pr-4">Competitor</th><th className="pr-4">Sectors served</th><th className="pr-4">Type</th><th className="pr-4">Pricing</th><th className="pr-4">Core weakness (reviews)</th><th className="pr-4">Opening</th><th /></tr>
+                </thead>
+                <tbody>
+                  {data.competitors.filter((c) => inGroup(c.sectorsServed, sectorFilter)).map((c) => {
+                    const badge = sourceOf(c);
+                    return (
+                      <tr key={c.id} onClick={() => setOpenId(c.id)} className="cursor-pointer border-t align-top hover:bg-slate-50">
+                        <td className="py-3 pr-4">
+                          <div className="flex items-start gap-3">
+                            <CompanyAvatar name={c.name} domain={c.domain} size={28} />
+                            <div className="min-w-0">
+                              <div className="font-medium text-ink">{c.name}</div>
+                              <div className="text-xs text-meta">{c.domain}</div>
+                              <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                                <span className={`pill ${badge.cls}`} title={badge.title}>{c.status === "scraping" ? "scraping…" : badge.label}</span>
+                                {c.due && c.status !== "scraping" && <span className="text-xs text-meta" title="Past the 5-day refresh window">sync due</span>}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="max-w-[220px] pr-4 text-xs text-body">{c.sectorsServed.length ? c.sectorsServed.join(", ") : <span className="text-meta">not yet identified</span>}</td>
+                        <td className="pr-4 text-xs text-body">{data.categories[c.category] ?? c.category}</td>
+                        <td className="max-w-[220px] pr-4 text-xs text-body">{c.pricingModelSummary ?? "–"}</td>
+                        <td className="max-w-[220px] pr-4 text-xs text-body">{c.weakPoints[0] ?? "–"}</td>
+                        <td className="pr-4"><ScoreBar score={c.whitespaceScore} /></td>
+                        <td className="text-right"><button onClick={(e) => { e.stopPropagation(); rescrape(c.id); }} disabled={busy || running} className="btn-secondary px-2.5 py-1 text-xs">Refresh</button></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </Disclosure>
 
-        {/* 3. Where Sortment can enter */}
-        <OpportunityMap competitors={data.competitors} onFilterVertical={onFilterVertical} searches={sectorMap} onFindSector={(key, label) => setFindDialog({ key, label })} onOpenSector={(key) => onOpenSector?.(key)} />
+          <Disclosure title="Market gaps in detail" hint={ws ? (ws.source === "gemini" ? `Gemini synthesis, ${ago(ws.synthesizedAt)}` : ws.source === "starter" ? "starter notes, unverified" : "not synthesised yet") : undefined}>
+            {ws?.summary && ws.source !== "none" && <p className="mb-6 max-w-2xl text-sm text-body">{ws.summary}</p>}
+            <div className="grid gap-6 md:grid-cols-2">
+              {WS_CARDS.map((c) => <WhitespaceCard key={c.key} kicker={c.kicker} items={ws?.[c.key] ?? []} />)}
+            </div>
+          </Disclosure>
+
+          <Disclosure title="Industry opportunity map" hint="Where Sortment can enter">
+            <OpportunityMap competitors={data.competitors} onFilterVertical={onFilterVertical} searches={sectorMap} onFindSector={(key, label) => setFindDialog({ key, label })} onOpenSector={(key) => onOpenSector?.(key)} />
+          </Disclosure>
+
+          <Disclosure title="Data and refresh" hint={data.sync.dueCount > 0 ? `${data.sync.dueCount} overdue` : `Last refreshed ${ago(data.sync.lastFullSyncAt)}`}>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className={`pill ${data.gemini ? "pill-ok" : "pill-warn"}`} title={data.gemini ? "" : "Add GEMINI_API_KEY for AI analysis"}>{data.gemini ? "Gemini analysis on" : "Gemini off, heuristic mode"}</span>
+              <div className="ml-auto flex flex-wrap gap-2">
+                <button onClick={() => setShowAdd(true)} className="btn-secondary px-3 py-1.5 text-sm">Add competitor</button>
+                <button onClick={resynth} disabled={busy || running} className="btn-secondary px-3 py-1.5 text-sm">Re-synthesize market gaps</button>
+                <button onClick={runAll} disabled={busy || running} className="btn-primary px-3 py-1.5 text-sm">{running ? "Refreshing…" : "Refresh all competitors"}</button>
+              </div>
+            </div>
+
+            <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 border-t pt-6 text-sm">
+              <span className="text-ink" title="Competitors not analysed in the last 5 days are refreshed automatically: website, new reviews, then market gaps.">Auto-refresh every {data.sync.intervalDays} days</span>
+              <button onClick={toggleAuto} role="switch" aria-checked={data.sync.autoSyncEnabled} className="flex items-center gap-2 text-xs text-body">
+                <span className={`relative inline-block h-5 w-9 rounded-full transition-colors ${data.sync.autoSyncEnabled ? "bg-ink" : "bg-slate-300"}`}>
+                  <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-surface transition-all ${data.sync.autoSyncEnabled ? "left-[18px]" : "left-0.5"}`} />
+                </span>
+                {data.sync.autoSyncEnabled ? "On" : "Off"}
+              </button>
+              <span className="text-xs text-meta">Last refreshed {ago(data.sync.lastFullSyncAt)}</span>
+              <span className="text-xs text-meta">
+                Next refresh{" "}
+                {data.sync.dueCount > 0 ? `overdue (${data.sync.dueCount} competitor${data.sync.dueCount === 1 ? "" : "s"})` : data.sync.nextSyncAt ? `${until(data.sync.nextSyncAt)}, ${new Date(data.sync.nextSyncAt).toLocaleDateString()}` : "–"}
+              </span>
+              <button onClick={syncDueNow} disabled={busy || running || data.sync.dueCount === 0} className="btn-secondary ml-auto px-3 py-1.5 text-sm" title={data.sync.dueCount === 0 ? "Nothing is past the 5-day window" : "Refresh every competitor that is due, even if auto-refresh is off"}>
+                {running ? "Syncing…" : `Refresh overdue ones${data.sync.dueCount ? ` (${data.sync.dueCount})` : ""}`}
+              </button>
+            </div>
+          </Disclosure>
+        </div>
       </div>
 
       {/* Battlecard drawer */}
       {open && (
-        <div className="fixed inset-0 z-40 flex justify-end bg-slate-900/40" onMouseDown={(e) => e.target === e.currentTarget && setOpenId(null)}>
-          <aside className="h-full w-full max-w-xl overflow-auto bg-white shadow-2xl">
-            <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b bg-white px-5 py-3">
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
+        <div className="fixed inset-0 z-40 flex justify-end bg-canvas/80 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && setOpenId(null)}>
+          <aside className="h-full w-full max-w-xl overflow-auto border-l bg-surface">
+            <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b bg-surface px-6 py-4">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-3">
                   <CompanyAvatar name={open.name} domain={open.domain} size={34} />
-                  <h3 className="text-lg font-semibold">{open.name}</h3>
-                  <Pill cls={CAT_COLOR[open.category] ?? "bg-slate-100"}>{data.categories[open.category] ?? open.category}</Pill>
-                  <Pill cls={(SOURCE_BADGE[open.analysisSource] ?? SOURCE_BADGE.pending).cls} title={(SOURCE_BADGE[open.analysisSource] ?? SOURCE_BADGE.pending).title}>{(SOURCE_BADGE[open.analysisSource] ?? SOURCE_BADGE.pending).label}</Pill>
+                  <h3 className="text-lg font-medium">{open.name}</h3>
+                  <span className={`pill ${sourceOf(open).cls}`} title={sourceOf(open).title}>{sourceOf(open).label}</span>
                 </div>
-                <a href={`https://${open.domain}`} target="_blank" rel="noreferrer" className="text-xs text-cobalt hover:underline">{open.domain}</a>
-                <div className="mt-2"><div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-meta">Sectors served</div><SectorPills tags={open.sectorsServed} /></div>
-                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-slate-500">
-                  <span>Last synced <b className="text-slate-700">{ago(open.lastAnalyzedAt)}</b></span>
-                  <span>Next auto-sync (5-day cycle) <b className="text-slate-700">{open.due ? "due now" : open.nextSyncAt ? `${new Date(open.nextSyncAt).toLocaleDateString()} (${until(open.nextSyncAt)})` : "–"}</b></span>
-                  <span>{open.pagesCount} pages · {open.reviewCount} review snippets</span>
+                <div className="mt-2 text-xs text-meta">
+                  <a href={`https://${open.domain}`} target="_blank" rel="noreferrer" className="text-cobalt hover:underline">{open.domain}</a>
+                  {" · "}{data.categories[open.category] ?? open.category}
                 </div>
+                <p className="mt-2 text-xs text-meta">{open.sectorsServed.length ? `Sectors served: ${open.sectorsServed.join(", ")}` : "Sectors served: not yet identified"}</p>
+                <p className="mt-1 text-xs text-meta">
+                  Last synced {ago(open.lastAnalyzedAt)}. Next sync {open.due ? "due now" : open.nextSyncAt ? `${new Date(open.nextSyncAt).toLocaleDateString()} (${until(open.nextSyncAt)})` : "–"}. {open.pagesCount} pages, {open.reviewCount} review snippets.
+                </p>
               </div>
-              <button onClick={() => setOpenId(null)} className="text-slate-400 hover:text-slate-700" aria-label="Close">✕</button>
+              <button onClick={() => setOpenId(null)} className="text-meta hover:text-ink" aria-label="Close">✕</button>
             </div>
 
-            <div className="space-y-5 p-5 text-sm">
-              {open.status === "failed" && open.lastError && <div className="rounded bg-rose-50 p-2 text-xs text-rose-800">Last scrape failed: {open.lastError}</div>}
-              {open.analysisSource === "starter" && <div className="rounded bg-amber-50 p-2 text-xs text-amber-900">This profile is a starter hypothesis from your brief. Click Refresh to ground it in real pages and review snippets.</div>}
+            <div className="space-y-6 p-6 text-sm">
+              {open.status === "failed" && open.lastError && <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">Last scrape failed: {open.lastError}</div>}
+              {open.analysisSource === "starter" && <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-700">This profile is a starter hypothesis from your brief. Click Refresh to ground it in real pages and review snippets.</div>}
 
-              <div className="rounded-lg border-2 border-emerald-300 bg-emerald-50 p-3">
-                <div className="text-xs font-semibold uppercase tracking-wide text-emerald-800">Sortment&apos;s winning wedge</div>
-                <p className="mt-1 text-sm text-emerald-950">{open.sortmentWedge ?? "–"}</p>
-                <div className="mt-2 flex items-center gap-3 text-xs text-emerald-900">Opening for Sortment <ScoreBar score={open.whitespaceScore} /></div>
-                {open.whitespaceRationale && <p className="mt-1 text-xs text-emerald-900">{open.whitespaceRationale}</p>}
+              <div className="card p-6">
+                <div className="eyebrow">Sortment&apos;s wedge against this rival</div>
+                <p className="mt-2 text-sm text-ink">{open.sortmentWedge ?? "–"}</p>
+                <div className="mt-3 flex items-center gap-3 text-xs text-meta">Opening for Sortment <ScoreBar score={open.whitespaceScore} /></div>
+                {open.whitespaceRationale && <p className="mt-2 text-xs text-meta">{open.whitespaceRationale}</p>}
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div><div className="mb-1 text-xs font-semibold uppercase text-slate-500">Target ICP</div><p className="text-xs text-slate-700">{open.targetIcpSummary ?? "–"}</p></div>
-                <div><div className="mb-1 text-xs font-semibold uppercase text-slate-500">Pricing</div><p className="text-xs text-slate-700">{open.pricingModelSummary ?? "–"}</p></div>
+              <div className="grid gap-6 sm:grid-cols-2">
+                <div><div className="eyebrow mb-1.5">Target ICP</div><p className="text-xs text-body">{open.targetIcpSummary ?? "–"}</p></div>
+                <div><div className="eyebrow mb-1.5">Pricing</div><p className="text-xs text-body">{open.pricingModelSummary ?? "–"}</p></div>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="rounded-lg border p-3"><div className="mb-1 text-xs font-semibold uppercase text-emerald-700">Strong points</div>
-                  <ul className="list-disc space-y-1 pl-4 text-xs text-slate-700">{open.strongPoints.map((p) => <li key={p}>{p}</li>)}</ul></div>
-                <div className="rounded-lg border p-3"><div className="mb-1 text-xs font-semibold uppercase text-rose-700">Weak points</div>
-                  <ul className="list-disc space-y-1 pl-4 text-xs text-slate-700">{open.weakPoints.map((p) => <li key={p}>{p}</li>)}</ul></div>
+              <div className="grid gap-6 sm:grid-cols-2">
+                <div className="card p-4"><div className="eyebrow mb-2">Strong points</div>
+                  {open.strongPoints.length ? <ul className="list-disc space-y-1.5 pl-4 text-xs text-body">{open.strongPoints.map((p) => <li key={p}>{p}</li>)}</ul> : <p className="text-xs text-meta">No analysed data yet.</p>}</div>
+                <div className="card p-4"><div className="eyebrow mb-2">Weak points</div>
+                  {open.weakPoints.length ? <ul className="list-disc space-y-1.5 pl-4 text-xs text-body">{open.weakPoints.map((p) => <li key={p}>{p}</li>)}</ul> : <p className="text-xs text-meta">No analysed data yet.</p>}</div>
               </div>
 
               <div>
-                <div className="mb-1 text-xs font-semibold uppercase text-slate-500">Review friction quotes</div>
+                <div className="eyebrow mb-2">Review friction quotes</div>
                 {open.reviewQuotes.length ? (
-                  <div className="space-y-2">{open.reviewQuotes.map((q, i) => (
-                    <blockquote key={i} className="rounded border-l-4 border-rose-300 bg-slate-50 p-2 text-xs text-slate-700">
+                  <div className="space-y-3">{open.reviewQuotes.map((q, i) => (
+                    <blockquote key={i} className="rounded-lg bg-slate-50 p-3 text-xs text-body">
                       “{q.quote}”
-                      <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                      <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-meta">
                         {q.new_in_sync && <span className="pill pill-brand" title={`Found in the latest sync${q.added_at ? ` (${new Date(q.added_at).toLocaleDateString()})` : ""}`}>New</span>}
-                        <Pill cls="bg-rose-50 text-rose-600 border border-rose-200">{THEME_LABEL[q.theme] ?? q.theme}</Pill>
+                        <span>{THEME_LABEL[q.theme] ?? q.theme}</span>
                         <a href={q.source_url} target="_blank" rel="noreferrer" className="text-cobalt hover:underline">{q.source}</a>
                       </div>
                     </blockquote>
                   ))}</div>
-                ) : <p className="text-xs text-slate-500">No review quotes retrieved yet. Quotes are only ever copied from scraped G2, Capterra and Reddit snippets, never invented.</p>}
+                ) : <p className="text-xs text-meta">No analysed data yet. Quotes are only ever copied from scraped G2, Capterra and Reddit snippets, never invented. Refresh this rival to look for them.</p>}
               </div>
 
               <div>
-                <div className="mb-1 text-xs font-semibold uppercase text-slate-500">Case studies</div>
+                <div className="eyebrow mb-2">Case studies</div>
                 {open.caseStudies.length ? (
-                  <table className="w-full text-left text-xs"><thead className="text-slate-500"><tr><th className="py-1">Client</th><th>Vertical</th><th>Claimed outcome</th></tr></thead>
+                  <table className="w-full text-left text-xs"><thead><tr><th className="py-1">Client</th><th>Vertical</th><th>Claimed outcome</th></tr></thead>
                     <tbody>{open.caseStudies.map((c, i) => (
-                      <tr key={i} className="border-t align-top"><td className="py-1 pr-2 font-medium"><a href={c.source_url} target="_blank" rel="noreferrer" className="text-cobalt hover:underline">{c.client_name}</a></td><td className="pr-2">{c.vertical}</td><td>{c.claimed_outcome}</td></tr>
+                      <tr key={i} className="border-t align-top"><td className="py-1.5 pr-2 text-ink"><a href={c.source_url} target="_blank" rel="noreferrer" className="text-cobalt hover:underline">{c.client_name}</a></td><td className="pr-2">{c.vertical}</td><td>{c.claimed_outcome}</td></tr>
                     ))}</tbody></table>
-                ) : <p className="text-xs text-slate-500">None extracted yet. Case studies are only taken from the competitor&apos;s own customer pages.</p>}
+                ) : <p className="text-xs text-meta">None extracted yet. Case studies are only taken from the competitor&apos;s own customer pages.</p>}
               </div>
 
               {open.sources.length > 0 && (
                 <details className="text-xs">
-                  <summary className="cursor-pointer font-semibold uppercase text-slate-500">Evidence sources ({open.sources.length})</summary>
-                  <ul className="mt-2 space-y-1">{open.sources.map((s) => (
-                    <li key={s.id} className="flex gap-2"><Pill cls="bg-slate-100 text-slate-600">{s.kind}</Pill><a href={s.url} target="_blank" rel="noreferrer" className="break-all text-cobalt hover:underline">{s.url}</a></li>
+                  <summary className="eyebrow cursor-pointer">Evidence sources ({open.sources.length})</summary>
+                  <ul className="mt-3 space-y-1.5">{open.sources.map((s) => (
+                    <li key={s.id} className="flex gap-2"><span className="shrink-0 text-meta">{s.kind}</span><a href={s.url} target="_blank" rel="noreferrer" className="break-all text-cobalt hover:underline">{s.url}</a></li>
                   ))}</ul>
                 </details>
               )}
 
-              <div className="flex gap-2 border-t pt-3">
-                <button onClick={() => rescrape(open.id)} disabled={busy || running} className="rounded-md bg-ink px-3 py-1.5 text-sm text-white hover:bg-slate-700 disabled:opacity-50">Refresh</button>
-                {!open.isSeed && <button onClick={() => remove(open.id)} className="rounded-md border border-rose-300 px-3 py-1.5 text-sm text-rose-700 hover:bg-rose-50">Remove</button>}
+              <div className="flex gap-3 border-t pt-6">
+                <button onClick={() => rescrape(open.id)} disabled={busy || running} className="btn-primary px-4 py-1.5 text-sm">Refresh</button>
+                {!open.isSeed && <button onClick={() => remove(open.id)} className="btn-secondary px-4 py-1.5 text-sm text-rose-600">Remove</button>}
               </div>
             </div>
           </aside>
@@ -453,10 +493,10 @@ export default function CompetitorTab({ setToast, onFilterVertical, onOpenSector
 
       {/* Add competitor */}
       {showAdd && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/50 p-4" onMouseDown={(e) => e.target === e.currentTarget && setShowAdd(false)}>
-          <div className="mt-16 w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
-            <h3 className="mb-3 text-base font-semibold">Add competitor</h3>
-            <div className="space-y-3">
+        <div className="fixed inset-0 z-50 flex items-start justify-center bg-canvas/80 p-4 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && setShowAdd(false)}>
+          <div className="card mt-16 w-full max-w-md p-6">
+            <h3 className="mb-4 text-base font-medium">Add competitor</h3>
+            <div className="space-y-4">
               <label className="block text-sm">Name *<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={`${input} mt-1`} /></label>
               <label className="block text-sm">Domain *<input value={form.domain} onChange={(e) => setForm({ ...form, domain: e.target.value })} placeholder="acme.com" className={`${input} mt-1`} /></label>
               <label className="block text-sm">Category
@@ -464,13 +504,13 @@ export default function CompetitorTab({ setToast, onFilterVertical, onOpenSector
                   {Object.entries(data.categories).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
                 </select>
               </label>
-              <label className="block text-sm">Notes <span className="text-xs text-slate-500">(optional hint, treated as unverified)</span>
+              <label className="block text-sm">Notes <span className="text-xs text-meta">(optional hint, treated as unverified)</span>
                 <textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} rows={2} className={`${input} mt-1`} /></label>
-              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.analyze} onChange={(e) => setForm({ ...form, analyze: e.target.checked })} /> Scrape and analyze now</label>
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.analyze} onChange={(e) => setForm({ ...form, analyze: e.target.checked })} /> Scrape and analyse now</label>
             </div>
-            <div className="mt-4 flex justify-end gap-2">
-              <button onClick={() => setShowAdd(false)} className="rounded-md border px-3 py-1.5 text-sm hover:bg-slate-50">Cancel</button>
-              <button onClick={add} disabled={busy || !form.name.trim() || !form.domain.trim()} className="rounded-md bg-ink px-4 py-1.5 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-40">Add</button>
+            <div className="mt-6 flex justify-end gap-3">
+              <button onClick={() => setShowAdd(false)} className="btn-secondary px-3 py-1.5 text-sm">Cancel</button>
+              <button onClick={add} disabled={busy || !form.name.trim() || !form.domain.trim()} className="btn-primary px-4 py-1.5 text-sm">Add</button>
             </div>
           </div>
         </div>

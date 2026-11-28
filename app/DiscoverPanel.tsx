@@ -14,7 +14,13 @@ interface Status {
   credits?: { hunter: { credits: number; limit: number }; serper: { credits: number } };
 }
 
-const TOOL_NAME: Record<string, string> = { hunter_discover: "Hunter Discover", serper: "Google search (Serper)", gemini_search: "Gemini + Google Search" };
+const TOOL_NAME: Record<string, string> = { gemini_search: "1. Gemini proposes", hunter_discover: "Hunter Discover (free top-up)", serper: "2. Google (Serper) shortlists" };
+const toolText = (t: Tool) => {
+  if (!t.tried) return t.note ?? "not used";
+  if (t.tool === "gemini_search") return `${t.found} proposed, ${t.queued} new`;
+  if (t.tool === "serper") return `${t.tried} checked, ${t.found} matched your ICP`;
+  return `${t.found} found, ${t.queued} new`;
+};
 
 function chip(r: Row) {
   const c = r.company;
@@ -38,7 +44,7 @@ export default function DiscoverPanel({ onChanged, onOpen, setToast }: { onChang
   useEffect(() => { refresh(); }, [refresh]);
 
   // Scan the found websites a couple at a time, so every call finishes quickly (the same step the "Step batch" button takes).
-  async function scanLoop() {
+  async function scanLoop(quiet = false) {
     setPhase("scanning");
     stop.current = false;
     try {
@@ -53,15 +59,34 @@ export default function DiscoverPanel({ onChanged, onOpen, setToast }: { onChang
     } finally {
       setPhase("idle");
       const s = await refresh();
-      if (s?.counts) setToast({ msg: `Scanned ${s.counts.scanned} of ${s.counts.total}. ${s.counts.fit} fit your ICP.` });
+      if (!quiet && s?.counts) setToast({ msg: `Scanned ${s.counts.scanned} of ${s.counts.total}. ${s.counts.fit} fit your ICP.` });
     }
+  }
+
+  /** Scan what is queued, then keep topping up (Gemini proposes again, Serper shortlists) until 10 fit the ICP or the run's cap is reached. */
+  async function scanAndTopUp(runId: string) {
+    await scanLoop(true);
+    for (let round = 0; round < 4 && !stop.current; round++) {
+      setPhase("searching");
+      const r = await fetch("/api/discover", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ topUp: runId }) });
+      const d = await r.json().catch(() => ({}));
+      await refresh();
+      if (!r.ok) { setToast({ msg: d.error || "Top-up failed", err: true }); break; }
+      if (d.done || !d.queued) break;
+      await scanLoop(true);
+    }
+    setPhase("idle");
+    const s = await refresh();
+    if (s?.counts) setToast({ msg: `${s.counts.fit} of ${s.run?.wanted ?? 10} fit your ICP (scanned ${s.counts.scanned}).` });
   }
 
   async function find() {
     const ok = window.confirm(
-      "Find up to 10 NEW companies?\n\n" +
-      "It searches Hunter Discover (free), Google via Serper (up to 4 searches) and Gemini with Google Search, then drops every company already scanned, queued or found before, so nothing is paid for twice.\n\n" +
-      "Each new company's website is then read and scored against your ICP (about 3 web searches each). Hunter is only asked for contacts on the ones that fit, and only once per company.\n\n" +
+      "Find 10 NEW companies that meet your ICP?\n\n" +
+      "1. Gemini (with Google Search) proposes real companies that match your ICP: industry, country, size and offices.\n" +
+      "2. Google (Serper, about one search per company) checks each one against your ICP, and only the ones with evidence of fitting are scanned.\n" +
+      "3. Each shortlisted company's website is read and scored. If fewer than 10 fit, it searches again in new places (a few rounds at most) until 10 fit.\n\n" +
+      "Companies already scanned, queued or found before are skipped, so nothing is paid for twice. Hunter is only asked for contacts on the ones that fit, once per company.\n\n" +
       "Continue?",
     );
     if (!ok) return;
@@ -71,7 +96,7 @@ export default function DiscoverPanel({ onChanged, onOpen, setToast }: { onChang
     if (!r.ok) { setPhase("idle"); setToast({ msg: d.error || "Search failed", err: true }); return; }
     setToast({ msg: d.note });
     await refresh();
-    if (d.queued > 0) await scanLoop(); else setPhase("idle");
+    if (d.queued > 0) await scanAndTopUp(d.runId); else setPhase("idle");
   }
 
   const busy = phase !== "idle";
@@ -88,7 +113,7 @@ export default function DiscoverPanel({ onChanged, onOpen, setToast }: { onChang
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {pending && <button onClick={scanLoop} className="btn-secondary px-4 py-2 text-sm">Continue scanning</button>}
+          {pending && st?.run && <button onClick={() => scanAndTopUp(st.run!.id)} className="btn-secondary px-4 py-2 text-sm">Continue scanning</button>}
           {phase === "scanning" && <button onClick={() => { stop.current = true; }} className="btn-secondary px-4 py-2 text-sm">Stop after this step</button>}
           <button onClick={find} disabled={busy} className="btn-primary px-5 py-2.5 text-sm">
             {phase === "searching" ? "Searching…" : phase === "scanning" ? "Scanning…" : "Find 10 new companies"}
@@ -99,10 +124,10 @@ export default function DiscoverPanel({ onChanged, onOpen, setToast }: { onChang
       {st?.run && (
         <div className="mt-4 space-y-3">
           <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-600">
-            <span>Last search: <b>{st.run.queued}</b> new</span>
+            <span>Shortlisted to scan: <b>{st.run.queued}</b></span>
             <span><b>{st.run.skippedKnown}</b> already known, skipped (no credits)</span>
             {c && <span><b>{c.scanned}</b> scanned</span>}
-            {c && <span className="text-emerald-600"><b>{c.fit}</b> fit your ICP</span>}
+            {c && <span className="text-emerald-600"><b>{c.fit}</b> of {st.run.wanted} fit your ICP</span>}
             {c && c.waiting > 0 && <span><b>{c.waiting}</b> waiting</span>}
             {c && c.failed > 0 && <span className="text-rose-600"><b>{c.failed}</b> failed</span>}
             {st.credits && <span>Today: <b>{st.credits.hunter.credits}</b> Hunter credits, <b>{st.credits.serper.credits}</b> web searches</span>}
@@ -111,7 +136,7 @@ export default function DiscoverPanel({ onChanged, onOpen, setToast }: { onChang
           <div className="flex flex-wrap gap-2 text-[11px] text-slate-600">
             {st.run.tools.map((t) => (
               <span key={t.tool} className="rounded-full border bg-slate-50 px-2 py-0.5" title={t.note ?? ""}>
-                {TOOL_NAME[t.tool] ?? t.tool}: {t.tried ? `${t.found} found, ${t.queued} new` : t.note ?? "not used"}
+                {TOOL_NAME[t.tool] ?? t.tool}: {toolText(t)}
               </span>
             ))}
           </div>

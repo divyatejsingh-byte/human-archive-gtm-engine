@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { discoveryStatus, MAX_FIND, startDiscovery } from "@/lib/discover";
+import { discoveryStatus, MAX_FIND, startDiscovery, topUpDiscovery } from "@/lib/discover";
 import { queueStatus } from "@/lib/queue";
 
 export const dynamic = "force-dynamic";
@@ -13,13 +13,15 @@ export async function GET(req: Request) {
 }
 
 /**
- * Body: { count?: number } (default and maximum 10).
- * Searches with Hunter Discover, Serper and Gemini, drops every company we already know, and queues the new ones for scanning.
+ * Body: { count?: number } (default and maximum 10) starts a search: Gemini proposes ICP-matching companies, Serper shortlists them,
+ * every company we already know is dropped, and the rest are queued for scanning.
+ * Body: { topUp: "<runId>" } adds more shortlisted companies to that run when fewer than the wanted number fit after the scan.
  * Scanning itself happens through /api/cron/daily-batch (a few sites per call), which the Pipeline panel steps through.
  */
 export async function POST(req: Request) {
-  const { count } = (await req.json().catch(() => ({}))) as { count?: number };
+  const { count, topUp } = (await req.json().catch(() => ({}))) as { count?: number; topUp?: string };
   try {
+    if (topUp) return NextResponse.json(await topUpDiscovery(topUp));
     return NextResponse.json(await startDiscovery({ count }));
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 409 });

@@ -10,5 +10,7 @@ export async function GET() {
     hunter: hunterMode(),
     strict: strictMode(),
     resend: process.env.RESEND_API_KEY ? "live" : "dry_run",
+    apollo: process.env.APOLLO_API_KEY ? "live" : "off",
+    serper: process.env.SERPER_API_KEY ? "live" : "off",
   });
 }

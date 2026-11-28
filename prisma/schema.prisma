@@ -231,6 +231,16 @@ model MarketWhitespace {
   @@map("market_whitespace")
 }
 
+// Cached ICP-driven market narrative, one row per sector (legal | tax_accounting | advisory).
+model MarketNarrative {
+  id          String   @id @default(cuid())
+  sector      String   @unique
+  json        String
+  generatedAt DateTime @default(now())
+
+  @@map("market_narratives")
+}
+
 // Progress of the latest background analysis run.
 model CompetitorRun {
   id          String    @id @default(cuid())
