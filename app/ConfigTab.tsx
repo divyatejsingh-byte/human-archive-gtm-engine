@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import TagInput, { TogglePills } from "./TagInput";
 import IcpChat from "./IcpChat";
+import MarketSizingCard from "./MarketSizingCard";
+import { sectorsFromIndustries, type SizingInput } from "@/lib/us-market-sizing";
 import { DEFAULT_CRITERIA, DEFAULT_ICP, type IcpCriteria } from "../config/icp-rules";
 import type { ProposedChange } from "../lib/icp-assist";
 
@@ -66,6 +68,8 @@ export default function ConfigTab({ onRequalified, onSaved, setToast }: { onRequ
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [summary, setSummary] = useState<{ threshold: number; total: number; results: RequalResult[] } | null>(null);
+  // Market-size card choices that are not part of the saved rules (kept in this tab only; nothing is stored).
+  const [sizeExtra, setSizeExtra] = useState<{ regions: string[]; warehouse: boolean }>({ regions: [], warehouse: false });
 
   const load = useCallback(async () => {
     const r = await fetch("/api/icp-config", { cache: "no-store" });
@@ -158,6 +162,13 @@ export default function ConfigTab({ onRequalified, onSaved, setToast }: { onRequ
   }
 
   const changed = summary?.results.filter((r) => r.from !== r.to || r.before !== r.after) ?? [];
+  // The market size follows the rules on screen right now, before or after saving.
+  const mapped = sectorsFromIndustries(cfg.target_verticals.map((v) => ({ key: v.key, label: v.label })));
+  const sizing: SizingInput = { sectors: mapped.sectors, minEmployees: c.min_employees, minRevenueM: c.min_revenue_usd_m, regions: sizeExtra.regions, minOffices: c.min_locations, warehouse: sizeExtra.warehouse };
+  const sizingNotes = [
+    mapped.unmapped.length ? `${mapped.unmapped.join(", ")} ${mapped.unmapped.length === 1 ? "is" : "are"} not covered by the Census industries used here, so ${mapped.unmapped.length === 1 ? "it is" : "they are"} left out of this estimate.` : "",
+    !mapped.sectors.length ? "Pick at least one industry to see your market size." : "",
+  ].filter(Boolean);
 
   return (
     <div className="min-h-0 flex-1 overflow-auto">
@@ -173,6 +184,8 @@ export default function ConfigTab({ onRequalified, onSaved, setToast }: { onRequ
             />
           </div>
         </section>
+
+        <MarketSizingCard input={sizing} onChange={(p) => setSizeExtra((x) => ({ ...x, ...p }))} notes={sizingNotes} />
 
         <section aria-labelledby="icp-pick" className="card p-6 sm:p-7">
           <h2 id="icp-pick" className="text-lg">Or pick from the options</h2>

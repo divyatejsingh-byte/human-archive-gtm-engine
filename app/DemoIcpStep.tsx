@@ -3,6 +3,8 @@ import { useMemo, useState } from "react";
 import type { Company } from "@/lib/ui-types";
 import { applyDemoIcp, hasFilters, parseDemoIcp, type DemoFilters, EMPTY_FILTERS } from "@/lib/demo-icp";
 import { DEFAULT_CRITERIA } from "../config/icp-rules";
+import type { SizingInput } from "@/lib/us-market-sizing";
+import MarketSizingCard from "./MarketSizingCard";
 
 const STARTERS = [
   "Firms with 15+ offices",
@@ -30,7 +32,12 @@ export default function DemoIcpStep({ all, filters, onFilters }: { all: Company[
   const set = (patch: Partial<DemoFilters>) => onFilters({ ...filters, ...patch });
   const toggleTool = (t: string) => set({ tools: filters.tools.includes(t) ? filters.tools.filter((x) => x !== t) : [...filters.tools, t] });
 
+  // Demo baseline: US Legal Services (NAICS 5411), 50+ people, $20M+ revenue; your words narrow it from there.
+  const sizing: SizingInput = { sectors: ["5411"], minEmployees: filters.minStaff ?? 50, minRevenueM: filters.minRevenueM ?? 20, regions: filters.regions, minOffices: filters.minOffices ?? 0, warehouse: filters.warehouse };
+  const sizingNotes = filters.regions.length || filters.warehouse ? ["Region and data-warehouse choices change the market size only. The 12 sample firms are not filtered by them."] : [];
   const chips: { label: string; clear: () => void }[] = [];
+  if (filters.regions.length) chips.push({ label: `in ${filters.regions.join(", ")}`, clear: () => set({ regions: [] }) });
+  if (filters.warehouse) chips.push({ label: "has a cloud data warehouse", clear: () => set({ warehouse: false }) });
   if (filters.minOffices != null) chips.push({ label: `${filters.minOffices}+ offices`, clear: () => set({ minOffices: undefined }) });
   if (filters.maxOffices != null) chips.push({ label: `at most ${filters.maxOffices} offices`, clear: () => set({ maxOffices: undefined }) });
   if (filters.minStaff != null) chips.push({ label: `${filters.minStaff.toLocaleString("en-US")}+ people`, clear: () => set({ minStaff: undefined }) });
@@ -70,6 +77,8 @@ export default function DemoIcpStep({ all, filters, onFilters }: { all: Company[
           </div>
         )}
       </section>
+
+      <div className="section"><MarketSizingCard input={sizing} onChange={(p) => set(p)} notes={sizingNotes} /></div>
 
       <section className="section grid gap-6 md:grid-cols-2">
         <div className="card p-5">

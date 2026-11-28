@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { Wordmark } from "../Brand";
+import { LogoMark, Wordmark } from "../Brand";
 
 export default function LoginPage() {
   const [mode, setMode] = useState<"login" | "forgot">("login");
@@ -38,16 +38,17 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="min-h-screen flex items-center justify-center px-4">
+    <main data-step="icp" className="flex min-h-screen items-center justify-center bg-tint/60 px-4">
       <div className="w-full max-w-sm">
-        <div className="flex justify-center mb-6">
+        <div className="mb-6 flex items-center justify-center gap-2">
+          <LogoMark size={30} />
           <Wordmark />
         </div>
-        <form onSubmit={submit} className="card p-6 space-y-4">
+        <form onSubmit={submit} className="card space-y-4 p-7 shadow-lift">
           <div>
-            <h1 className="text-lg font-semibold text-slate-900">{mode === "login" ? "Sign in" : "Forgot password"}</h1>
+            <h1 className="text-[22px] font-semibold text-ink">{mode === "login" ? "Welcome back" : "Forgot your password?"}</h1>
             <p className="text-sm text-slate-500 mt-1">
-              {mode === "login" ? "Use your work email and the shared password." : "Enter your email and we'll send the password to it."}
+              {mode === "login" ? "Sign in with your work email and the shared password." : "Enter your email and we'll send the password to it."}
             </p>
           </div>
           <label className="block text-sm text-slate-700">
@@ -58,7 +59,7 @@ export default function LoginPage() {
               autoComplete="username"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-500"
+              className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none"
             />
           </label>
           {mode === "login" && (
@@ -76,7 +77,7 @@ export default function LoginPage() {
           )}
           {error && <p className="text-sm text-rose-600">{error}</p>}
           {info && <p className="text-sm text-slate-700 rounded-xl bg-indigo-50 border border-indigo-200 p-3">{info}</p>}
-          <button disabled={busy} className="btn-primary w-full px-4 py-2 text-sm">
+          <button disabled={busy} className="btn-accent w-full px-4 py-2.5 text-[15px]">
             {busy ? "Please wait…" : mode === "login" ? "Sign in" : "Email me the password"}
           </button>
           <button

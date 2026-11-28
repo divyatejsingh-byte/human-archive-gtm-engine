@@ -1,4 +1,5 @@
 import type { Company } from "./ui-types";
+import { REGIONS, STATE_NAMES } from "./us-market-sizing";
 
 /**
  * Demo Mode "conversational ICP": plain-English filters applied to the static demo firms. Pure, offline, no AI, no network, no database.
@@ -11,15 +12,18 @@ export interface DemoFilters {
   tools: string[];
   requireGrowth?: boolean;
   exclude: string[];
+  /** Market sizing only (the demo firms' headquarters are not verified, so these do not filter the 12 firms). */
+  regions: string[];
+  warehouse: boolean;
 }
-export const EMPTY_FILTERS: DemoFilters = { tools: [], exclude: [] };
+export const EMPTY_FILTERS: DemoFilters = { tools: [], exclude: [], regions: [], warehouse: false };
 export interface ParseResult { filters: DemoFilters; understood: string[]; ignored: string[] }
 
 const n = (s: string) => Number(s.replace(/,/g, ""));
 const NUM = "(\\d[\\d,]*)";
 
 export function parseDemoIcp(text: string, knownTools: string[] = [], firmNames: string[] = [], base: DemoFilters = EMPTY_FILTERS): ParseResult {
-  const f: DemoFilters = { ...base, tools: [...base.tools], exclude: [...base.exclude] };
+  const f: DemoFilters = { ...base, tools: [...base.tools], exclude: [...base.exclude], regions: [...(base.regions ?? [])], warehouse: !!base.warehouse };
   const understood: string[] = [];
   const t = text.toLowerCase();
   const used: [number, number][] = [];
@@ -55,6 +59,16 @@ export function parseDemoIcp(text: string, knownTools: string[] = [], firmNames:
   // growth
   const g = t.match(/\b(recent(ly)? (growth|expan\w+)|growing|expansion|expanding|new office|opened an office|merger|combination|lateral|acquisition|growth signal)\b/);
   if (g) { f.requireGrowth = true; note("a recent growth signal"); mark(g); }
+  // places (market sizing): state names first, so "West Virginia" is not read as the West
+  let rest = t;
+  for (const name of Object.values(STATE_NAMES).sort((a, b) => b.length - a.length)) {
+    const i = rest.indexOf(name.toLowerCase());
+    if (i >= 0 && !/\b(not|no|except|exclude|outside)\s+$/.test(rest.slice(Math.max(0, i - 12), i))) { if (!f.regions.includes(name)) { f.regions.push(name); note(`in ${name}`); } rest = rest.slice(0, i) + " ".repeat(name.length) + rest.slice(i + name.length); }
+  }
+  for (const [reg, re] of [["Northeast", /\bnorth-?east(ern)?\b/], ["Midwest", /\bmid-?west(ern)?\b/], ["South", /\bsouth(ern)?\b/], ["West", /\bwest(ern)?\b/]] as [string, RegExp][]) {
+    if (re.test(rest) && REGIONS[reg] && !f.regions.includes(reg)) { f.regions.push(reg); note(`in the ${reg}`); }
+  }
+  if (/\b(cloud )?data warehouse\b|\bsnowflake\b|\bbigquery\b|\bdatabricks\b|\bmodern data stack\b/.test(t)) { f.warehouse = true; note("has a cloud data warehouse"); }
   // exclusions: "exclude X", "not X", "without X", "skip X", "no X"
   for (const m of t.matchAll(/\b(?:exclude|excluding|except|skip|not|without|no)\s+([a-z&][a-z&' .-]{2,40})/g)) {
     const phrase = m[1].trim();
@@ -95,4 +109,4 @@ export function reasonDropped(c: Company, f: DemoFilters): string | null {
   return null;
 }
 
-export const hasFilters = (f: DemoFilters) => f.minOffices != null || f.maxOffices != null || f.minStaff != null || f.maxStaff != null || f.minRevenueM != null || f.tools.length > 0 || !!f.requireGrowth || f.exclude.length > 0;
+export const hasFilters = (f: DemoFilters) => f.regions.length > 0 || f.warehouse || f.minOffices != null || f.maxOffices != null || f.minStaff != null || f.maxStaff != null || f.minRevenueM != null || f.tools.length > 0 || !!f.requireGrowth || f.exclude.length > 0;

@@ -16,11 +16,12 @@
     "test:partners": "tsx scripts/test-partners.ts",
     "test:discover": "tsx scripts/test-discover.ts",
     "test:narrative": "tsx scripts/test-narrative.ts",
-    "test:icp": "tsx scripts/test-icp-assist.ts",
+    "test:icp": "tsx scripts/test-icp-assist.ts && tsx scripts/test-market-sizing.ts",
     "test:events": "tsx scripts/test-events.ts",
     "test:outreach": "tsx scripts/test-outreach.ts",
-    "test:demo": "tsx scripts/test-demo-isolation.ts",
-    "test:friendly": "tsx scripts/test-friendly.ts"
+    "test:demo": "tsx scripts/test-demo-isolation.ts && tsx scripts/test-market-sizing.ts",
+    "test:friendly": "tsx scripts/test-friendly.ts",
+    "test:sizing": "tsx scripts/test-market-sizing.ts"
   },
   "dependencies": {
     "@google/genai": "^1.0.0",
