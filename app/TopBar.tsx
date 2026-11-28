@@ -22,35 +22,42 @@ export default function TopBar({ mode, onMode, status, me, onSignOut, onHome, on
       { name: "Resend (sending)", on: status.resend === "live", note: status.resend === "live" ? "connected" : "not set, nothing is really sent" },
     ] : [];
   const live = rows.filter((r) => r.on).length;
-  const tone = demo ? "pill-brand" : !status ? "pill-neutral" : live === rows.length ? "pill-ok" : live >= 3 ? "pill-warn" : "pill-neutral";
+  const tone = demo ? "pill-warn" : !status ? "pill-neutral" : live === rows.length ? "pill-ok" : live >= 3 ? "pill-warn" : "pill-neutral";
 
-  const tab = (m: Mode, label: string, short: string) => (
-    <button
-      key={m} role="tab" aria-selected={mode === m} onClick={() => onMode(m)}
-      title={m === "demo" ? "A self-contained legal-sector walkthrough built from verified static data. It never touches your database or paid services." : "Your real workspace: your database, your scraped companies, events, competitors and drafts."}
-      className={`whitespace-nowrap rounded-full px-3.5 py-1.5 text-[13px] transition-colors ${mode === m ? (m === "demo" ? "bg-indigo-100 font-medium text-indigo-700" : "bg-slate-100 font-medium text-ink") : "text-slate-600 hover:bg-slate-100"}`}
-    >
-      <span className="hidden sm:inline">{label}</span><span className="sm:hidden">{short}</span>
-    </button>
-  );
+  const tab = (m: Mode, label: string, short: string) => {
+    const on = mode === m;
+    const cls = m === "demo"
+      ? on ? "bg-amber-100 font-semibold text-amber-700 shadow-card ring-1 ring-amber-200" : "text-amber-700 hover:bg-amber-50"
+      : on ? "bg-surface font-semibold text-ink shadow-card ring-1 ring-black/5" : "text-slate-600 hover:bg-white/70";
+    return (
+      <button
+        key={m} role="tab" aria-selected={on} onClick={() => onMode(m)}
+        title={m === "demo" ? "A self-contained legal-sector walkthrough with verified sample data. It never touches your real data or sends an email." : "Your real workspace: your companies, events, competitors and drafts."}
+        className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[13px] transition-all sm:px-4 ${cls}`}
+      >
+        <span aria-hidden className={`h-2 w-2 rounded-full ${m === "demo" ? "bg-amber-600" : on ? "bg-emerald-500" : "bg-slate-400"}`} />
+        <span className="hidden sm:inline">{label}</span><span className="sm:hidden">{short}</span>
+      </button>
+    );
+  };
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-b bg-canvas/90 px-4 backdrop-blur sm:px-5">
+    <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 border-b bg-surface/90 px-4 backdrop-blur sm:px-5">
       <button onClick={onMenu} className="-ml-1 rounded-md p-1.5 text-slate-600 hover:bg-slate-100 lg:hidden" aria-label="Open steps menu">
         <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M3 5.5h14M3 10h14M3 14.5h14" /></svg>
       </button>
       <button onClick={onHome} className="flex items-center gap-2" aria-label="Sortment Pulse overview">
         <LogoMark size={22} />
-        <Wordmark className="!text-[17px] whitespace-nowrap" />
+        <Wordmark className="hidden !text-[17px] whitespace-nowrap sm:inline" />
       </button>
 
-      <div role="tablist" aria-label="Workspace" className="ml-2 flex items-center gap-1 rounded-full border p-0.5 sm:ml-4">
+      <div role="tablist" aria-label="Workspace" className="ml-1 flex items-center gap-0.5 rounded-full bg-sidebar p-1 sm:ml-4 sm:gap-1">
         {tab("live", "Live Workspace", "Live")}
         {tab("demo", "Demo Mode", "Demo")}
       </div>
 
       <div className="ml-auto flex items-center gap-2">
-        <details className="group relative">
+        <details className="group relative hidden sm:block">
           <summary className={`pill ${tone} cursor-pointer list-none select-none whitespace-nowrap py-1.5 text-[12.5px] [&::-webkit-details-marker]:hidden`}>
             {demo ? "APIs: Static Demo Sandbox" : status ? `APIs ${live}/${rows.length}` : "APIs"}
           </summary>

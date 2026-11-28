@@ -19,7 +19,8 @@
     "test:icp": "tsx scripts/test-icp-assist.ts",
     "test:events": "tsx scripts/test-events.ts",
     "test:outreach": "tsx scripts/test-outreach.ts",
-    "test:demo": "tsx scripts/test-demo-isolation.ts"
+    "test:demo": "tsx scripts/test-demo-isolation.ts",
+    "test:friendly": "tsx scripts/test-friendly.ts"
   },
   "dependencies": {
     "@google/genai": "^1.0.0",

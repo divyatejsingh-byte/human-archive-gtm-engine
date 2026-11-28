@@ -140,3 +140,30 @@ export function demoFitScore(eventType: string, personas: string[] | string, isV
   if (t.includes("flagship")) return 80 + Math.min(10, 5 * matches);
   return 65 + Math.min(10, 5 * matches); // regional seminar, roll-up forum, meetup, anything else in person
 }
+
+/* ---------- Friendly labels (plain wording for the screen; the P1/P2/P3 logic above is unchanged) ---------- */
+
+export const PRIORITY_LABEL: Record<Priority, string> = { P1: "P1 Top Priority", P2: "P2 Regional Match", P3: "P3 Worth a Look" };
+export const PRIORITY_SHORT: Record<Priority, string> = { P1: "Top priority", P2: "Regional match", P3: "Worth a look" };
+export const PRIORITY_HELP: Record<Priority, string> = {
+  P1: "Go: an in-person US event that matches your ideal customers and is soon or where your pipeline is.",
+  P2: "Consider: in-person in the US, but a weaker match or further away.",
+  P3: "Worth a look: online, outside the US, or a weaker match.",
+};
+
+export function priorityLabel(p: Priority): string { return PRIORITY_LABEL[p]; }
+export function priorityShort(p: Priority): string { return PRIORITY_SHORT[p]; }
+
+/** One warm, plain sentence on why an event fits (no scores or jargon). */
+export function friendlyWhy(e: PriorityEvent, ctx: PriorityCtx = {}): string {
+  const now = ctx.now ?? new Date();
+  const kind = TYPE_WORDS[e.eventType] ?? e.eventType.replace(/_/g, " ");
+  const d = daysUntil(e, now);
+  const place = e.isVirtual ? "online" : [e.city, e.state].filter(Boolean).join(", ");
+  const personas = (e.targetPersonas ?? "").trim();
+  const when = d < 0 ? "" : d === 0 ? ", happening now" : d <= 60 ? `, only ${d} day${d === 1 ? "" : "s"} away` : "";
+  const lead = `${e.isVirtual ? "Online " : "In-person "}${kind}${place && !e.isVirtual ? ` in ${place}` : ""}${when}`;
+  const strong = e.icpFitScore >= 75 ? "a strong match for your ideal customers" : e.icpFitScore >= 50 ? "a decent match for your ideal customers" : "a lighter match for your ideal customers";
+  const who = personas ? `, with ${clip(personas, 60)} in the room` : "";
+  return `${lead}: ${strong}${who}.`;
+}
