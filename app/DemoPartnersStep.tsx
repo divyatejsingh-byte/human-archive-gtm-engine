@@ -46,6 +46,18 @@ export default function DemoPartnersStep({ focusName, onToast }: { focusName?: s
                   <h3 className="mb-2 text-[14px]">Why they fit ({sel.score} of 100)</h3>
                   <ul className="space-y-1.5 text-[12.5px]">{sel.criteria.map((c) => <li key={c.id} className="flex gap-2"><span className="w-12 shrink-0 font-mono tabular-nums text-slate-500">{c.points}/{c.max}</span><span className="text-slate-700"><span className="font-medium text-ink">{c.name}.</span> {c.reason}</span></li>)}</ul>
                 </section>
+                {sel.leadership.length > 1 && (
+                  <section>
+                    <h3 className="mb-2 text-[14px]">Who leads this firm</h3>
+                    <ul className="card divide-y text-[13px]">
+                      {sel.leadership.map((l) => {
+                        const best = sel.leader?.name === l.name;
+                        return <li key={l.name} className="flex items-center justify-between gap-3 px-4 py-2.5"><span><b className="font-medium text-ink">{l.name}</b><span className="text-slate-500">, {l.title}</span></span>{best && <span className="pill pill-step">Best person to write to</span>}</li>;
+                      })}
+                    </ul>
+                    <p className="mt-1.5 text-[12px] text-slate-500">No partnerships lead is listed on its team page, so the email goes to the closest role.</p>
+                  </section>
+                )}
                 <section className="card divide-y">
                   <div className="px-4 py-2.5 text-[13px]"><span className="mr-3 text-slate-500">To</span>{sel.leader ? <span className="text-ink"><b className="font-medium">{sel.leader.name}</b>, {sel.leader.title} <span className="text-slate-500">(email not looked up)</span></span> : <span className="text-slate-500">No named contact on the pages checked</span>}</div>
                   <input value={subject} onChange={(e) => setSubject(e.target.value)} disabled={!!approved[sel.id]} className="w-full border-0 bg-transparent px-4 py-2.5 text-[14px] font-medium text-ink focus:shadow-none" aria-label="Subject" />

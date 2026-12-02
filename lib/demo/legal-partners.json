@@ -77,59 +77,8 @@
       "quote": "Prepared by Kenny Lloyd Founder & Growth Architect, Lloyd Solves",
       "url": "https://www.lloydsolves.com/about"
     },
-    "notes": "Platform-neutral advisory; site says it does not sell software implementations and refers builds to partners."
-  },
-  {
-    "name": "Cloud Analytics Consulting, LLC",
-    "domain": "cloudanalyticsconsulting.com",
-    "hq_city": null,
-    "hq_state": null,
-    "hq_source": {
-      "quote": "Cloud Analytics Consulting, LLC Broomfield, CO · 100% Remote Delivery",
-      "url": "https://www.cloudanalyticsconsulting.com/"
-    },
-    "partner_type": "warehouse_implementation_partner",
-    "serves_legal": {
-      "quote": "Professional Services & Law Firms Financial, billing, and time-expense analytics built on Databricks or Snowflake.",
-      "url": "https://www.cloudanalyticsconsulting.com/"
-    },
-    "services": null,
-    "services_source": {
-      "quote": "Greenfield and modernization projects on Databricks and Snowflake.",
-      "url": "https://www.cloudanalyticsconsulting.com/"
-    },
-    "tech_ecosystems": [
-      {
-        "name": "Snowflake",
-        "quote": "We design and deliver mission-critical analytics architectures on Databricks, Snowflake, and Azure — powered by dbt, medallion lakehouse patterns, and AI-assisted engineering.",
-        "url": "https://www.cloudanalyticsconsulting.com/"
-      },
-      {
-        "name": "Databricks",
-        "quote": "We design and deliver mission-critical analytics architectures on Databricks, Snowflake, and Azure — powered by dbt, medallion lakehouse patterns, and AI-assisted engineering.",
-        "url": "https://www.cloudanalyticsconsulting.com/"
-      },
-      {
-        "name": "dbt",
-        "quote": "We design and deliver mission-critical analytics architectures on Databricks, Snowflake, and Azure — powered by dbt, medallion lakehouse patterns, and AI-assisted engineering.",
-        "url": "https://www.cloudanalyticsconsulting.com/"
-      },
-      {
-        "name": "BigQuery",
-        "quote": "Storage & Lakehouse Delta Lake S3 ADLS Redshift BigQuery RDS Aurora Oracle",
-        "url": "https://www.cloudanalyticsconsulting.com/"
-      }
-    ],
-    "headcount": null,
-    "service_model": null,
-    "legal_clients_named": null,
-    "leader": {
-      "name": "Stan Kidd",
-      "title": "Founder",
-      "quote": "About the Founder Stan Kidd Senior Analytics Engineer & Cloud Architecture Leader",
-      "url": "https://www.cloudanalyticsconsulting.com/"
-    },
-    "notes": "Solo-founder consultancy. Professional Services & Law Firms is listed under 'Who We Serve' (with Elite 3E integration) but no law-firm client is named; the client logos shown are non-legal."
+    "notes": "Platform-neutral advisory; site says it does not sell software implementations and refers builds to partners.",
+    "leadership": []
   },
   {
     "name": "Unlimited Tech Solutions",
@@ -185,7 +134,8 @@
       "url": "https://www.unlimitedtechsolutions.com/our-work/case-studies/how-grand-canyon-law-group-modernized-intake-with-hubspot"
     },
     "leader": null,
-    "notes": "HQ not stated on fetched pages (team 'spans North America, Europe, and South Africa'). Headcount is global team. Also sells Karana products (CPQ, Data Courier, iPaaS); overlap with the vendor not assessed."
+    "notes": "HQ not stated on fetched pages (team 'spans North America, Europe, and South Africa'). Headcount is global team. Also sells Karana products (CPQ, Data Courier, iPaaS); overlap with the vendor not assessed.",
+    "leadership": []
   },
   {
     "name": "Consultwebs",
@@ -250,7 +200,8 @@
       "quote": "Dale Tincher CEO Get to know Dale",
       "url": "https://www.consultwebs.com/about-us/our-team/"
     },
-    "notes": "Team page lists named staff but states no headcount number. About page says Dale Tincher founded it in 1999."
+    "notes": "Team page lists named staff but states no headcount number. About page says Dale Tincher founded it in 1999.",
+    "leadership": []
   },
   {
     "name": "XPRTS Inc.",
@@ -330,7 +281,8 @@
       "quote": "The Founder Jayson R. Elliott Founder & Managing Attorney, Bay Legal, PC",
       "url": "https://www.xprts.com/about/"
     },
-    "notes": "Legal-ops/staffing plus Clio/Lawmatics consultancy; not a software competitor."
+    "notes": "Legal-ops/staffing plus Clio/Lawmatics consultancy; not a software competitor.",
+    "leadership": []
   },
   {
     "name": "The CMO Attorney",
@@ -380,6 +332,110 @@
       "quote": "Led by James Frazier—an attorney and former Chief Marketing Officer for one of Florida’s most prestigious law firms—The CMO Attorney",
       "url": "https://thecmoattorney.com/about/"
     },
-    "notes": "Small boutique led by one person; no team size stated."
+    "notes": "Small boutique led by one person; no team size stated.",
+    "leadership": []
+  },
+  {
+    "name": "Affinity Consulting Group",
+    "domain": "affinityconsulting.com",
+    "partner_type": "legal_systems_integrator",
+    "serves_legal": {
+      "quote": "Affinity helps law firms, bar associations, and corporate legal departments improve management, implement new software, and upskill their team members.",
+      "url": "https://www.affinityconsulting.com/who-we-help/"
+    },
+    "services": {
+      "items": [
+        "strategic consulting",
+        "software selection and implementation",
+        "custom training",
+        "practice management consulting",
+        "document management and automation solutions",
+        "ongoing software optimization and support (Affinity Optimize)"
+      ],
+      "quote": "Transform your law firm or legal department through strategic consulting, software implementation, and custom training.",
+      "url": "https://www.affinityconsulting.com/who-we-help/"
+    },
+    "tech_ecosystems": [
+      {
+        "name": "NetDocuments",
+        "quote": "We connect your new document management system to key tools like NetDocuments, SharePoint, Clio, and more.",
+        "url": "https://www.affinityconsulting.com/legal-document-solutions/"
+      },
+      {
+        "name": "Clio",
+        "quote": "We connect your new document management system to key tools like NetDocuments, SharePoint, Clio, and more.",
+        "url": "https://www.affinityconsulting.com/legal-document-solutions/"
+      },
+      {
+        "name": "Microsoft SharePoint",
+        "quote": "We connect your new document management system to key tools like NetDocuments, SharePoint, Clio, and more.",
+        "url": "https://www.affinityconsulting.com/legal-document-solutions/"
+      },
+      {
+        "name": "Actionstep",
+        "quote": "Actionstep is a complete legal practice management system, built in the cloud, with workflow at its heart.",
+        "url": "https://www.affinityconsulting.com/partners/"
+      },
+      {
+        "name": "Filevine",
+        "quote": "Filevine is changing the way legal work gets done for law practitioners and their clients.",
+        "url": "https://www.affinityconsulting.com/partners/"
+      },
+      {
+        "name": "Litify",
+        "quote": "Their singular platform streamlines and automates task management, document generation, intake management and client communications",
+        "url": "https://www.affinityconsulting.com/partners/"
+      }
+    ],
+    "headcount": null,
+    "service_model": {
+      "model": "mixed",
+      "quote": "we offer a true fixed-fee model with no extra charges, and no unpleasant surprises.",
+      "url": "https://www.affinityconsulting.com/legal-document-solutions/"
+    },
+    "legal_clients_named": {
+      "count": 13,
+      "quote": "Ken Koehn | Gould & Ratner LLP",
+      "url": "https://www.affinityconsulting.com/client-success-stories/"
+    },
+    "leadership": [
+      {
+        "name": "Debbie Foster",
+        "title": "Chief Executive Officer",
+        "quote": "Debbie Foster Chief Executive Officer",
+        "url": "https://www.affinityconsulting.com/team/"
+      },
+      {
+        "name": "Scott Clasen",
+        "title": "Chief Revenue Officer",
+        "quote": "Scott Clasen Chief Revenue Officer",
+        "url": "https://www.affinityconsulting.com/team/"
+      },
+      {
+        "name": "Stephanie Everett",
+        "title": "Chief Growth Officer",
+        "quote": "Stephanie Everett Chief Growth Officer",
+        "url": "https://www.affinityconsulting.com/team/"
+      },
+      {
+        "name": "Stacy Devlin",
+        "title": "Chief Operating Officer",
+        "quote": "Stacy Devlin Chief Operating Officer",
+        "url": "https://www.affinityconsulting.com/team/"
+      }
+    ],
+    "established": {
+      "year": 2004,
+      "quote": "In 2004, Affinity Consulting Group was formed as a consortium of our three companies.",
+      "url": "https://www.affinityconsulting.com/how-we-started/"
+    },
+    "hq_city": null,
+    "hq_state": null,
+    "leader": {
+      "name": "Stephanie Everett",
+      "title": "Chief Growth Officer",
+      "quote": "Stephanie Everett Chief Growth Officer",
+      "url": "https://www.affinityconsulting.com/team/"
+    }
   }
 ]

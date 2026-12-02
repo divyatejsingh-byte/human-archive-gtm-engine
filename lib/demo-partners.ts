@@ -15,22 +15,23 @@ export interface RawPartner {
   service_model?: ({ model: string | null } & Q) | null;
   legal_clients_named?: ({ count: number } & Q) | null;
   leader?: ({ name: string; title: string } & Q) | null;
+  leadership?: ({ name: string; title: string } & Q)[];
 }
 export interface DemoPartner {
   id: string; name: string; domain: string; type: string; typeLabel: string; location: string; score: number;
   criteria: { id: string; name: string; points: number; max: number; reason: string }[];
-  ecosystems: string[]; sources: { title: string; url: string; quote: string }[]; leader: { name: string; title: string } | null;
+  ecosystems: string[]; sources: { title: string; url: string; quote: string }[]; leader: { name: string; title: string } | null; leadership: { name: string; title: string }[];
   draft: { subject: string; body: string };
 }
 
 export const PARTNER_TYPE_LABEL: Record<string, string> = {
-  vertical_marketing_agency: "Legal marketing agency", martech_revops_consultancy: "MarTech / RevOps consultancy",
+  legal_systems_integrator: "Legal systems integrator", vertical_marketing_agency: "Legal marketing agency", martech_revops_consultancy: "MarTech / RevOps consultancy",
   warehouse_implementation_partner: "Data warehouse implementation partner", fractional_cmo: "Fractional CMO / growth consultancy",
 };
 const WAREHOUSE = /snowflake|bigquery|databricks|redshift|dbt|fivetran|warehouse/i;
 const CRM = /hubspot|salesforce|clio|intapp|marketo|pardot|zoho|activecampaign/i;
 /** Tools that compete with Sortment: never named in an email, even when the partner itself works with them. */
-const COMPETITOR_TOOL = /lawmatics|clio grow|hightouch|growthloop|braze|moengage|marketing cloud|mailchimp|activecampaign|levitate|servicetitan marketing/i;
+const COMPETITOR_TOOL = /\b(lawmatics|clio|hightouch|census|growthloop|braze|moengage|hubspot|salesforce|marketing cloud|mailchimp|activecampaign|levitate|servicetitan marketing|intapp|karbon|taxdome|canopy)\b/i;
 const short = (n: string) => n.replace(/\s*,?\s*\b(LLC|Inc\.?|Co\.?|Ltd\.?|LLP)\s*$/i, "").trim();
 
 export function scorePartner(p: RawPartner) {
@@ -63,12 +64,12 @@ export function buildDemoPartners(rows: RawPartner[] = raw as unknown as RawPart
     const src: DemoPartner["sources"] = [];
     const add = (title: string, q?: Q | null) => { if (q?.url && q.quote) src.push({ title, url: q.url, quote: q.quote }); };
     add("Serves law firms", p.serves_legal); add("Services", p.services); for (const e of p.tech_ecosystems ?? []) add(`Works with ${e.name}`, e);
-    add("Team size", p.headcount); add("Service model", p.service_model); add("Legal clients", p.legal_clients_named); if (p.leader) add(`${p.leader.name}, ${p.leader.title}`, p.leader);
+    add("Team size", p.headcount); add("Service model", p.service_model); add("Legal clients", p.legal_clients_named); for (const l of p.leadership ?? []) add(`${l.name}, ${l.title}`, l); if (!p.leadership?.length && p.leader) add(`${p.leader.name}, ${p.leader.title}`, p.leader);
     if (p.hq_city && p.hq_evidence) add("Headquarters", p.hq_evidence);
     return {
       id: `demo-partner-${p.domain}`, name: short(p.name), domain: p.domain, type: p.partner_type, typeLabel: PARTNER_TYPE_LABEL[p.partner_type] ?? p.partner_type,
       location: p.hq_evidence && p.hq_city ? [p.hq_city, p.hq_state].filter(Boolean).join(", ") : "", score: total, criteria,
-      ecosystems: (p.tech_ecosystems ?? []).map((e) => e.name), sources: src, leader: p.leader ? { name: p.leader.name, title: p.leader.title } : null, draft: composePartnerDraft(p),
+      ecosystems: (p.tech_ecosystems ?? []).map((e) => e.name), sources: src, leader: p.leader ? { name: p.leader.name, title: p.leader.title } : null, leadership: (p.leadership ?? []).map((l) => ({ name: l.name, title: l.title })), draft: composePartnerDraft(p),
     };
   }).sort((a, b) => b.score - a.score);
 }

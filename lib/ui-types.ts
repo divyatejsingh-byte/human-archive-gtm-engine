@@ -34,5 +34,5 @@ export interface Company {
     source: string; humanVerified: boolean; queued: boolean; sentAt: string | null; sendMode: string | null;
   };
   /** Present only on records from the verified demo dataset. */
-  demo?: { hq: string; sources: DemoSource[]; growth: DemoGrowth[]; practiceAreas: string[] };
+  demo?: { hq: string; sources: DemoSource[]; growth: DemoGrowth[]; practiceAreas: string[]; /** Office cities found on the firm's own pages, each with its state. */ officePlaces: { city: string; state: string }[]; /** The states of those offices plus the headquarters state when a checked page states it. */ officeStates: string[] };
 }

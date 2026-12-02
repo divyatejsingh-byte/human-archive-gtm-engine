@@ -34,7 +34,7 @@ export default function DemoIcpStep({ all, filters, onFilters }: { all: Company[
 
   // Demo baseline: US Legal Services (NAICS 5411), 50+ people, $20M+ revenue; your words narrow it from there.
   const sizing: SizingInput = { sectors: ["5411"], minEmployees: filters.minStaff ?? 50, minRevenueM: filters.minRevenueM ?? 20, regions: filters.regions, minOffices: filters.minOffices ?? 0, warehouse: filters.warehouse };
-  const sizingNotes = filters.regions.length || filters.warehouse ? ["Region and data-warehouse choices change the market size only. The 12 sample firms are not filtered by them."] : [];
+  const sizingNotes = filters.warehouse ? ["The data-warehouse choice changes the market size only. The 12 sample firms are not tagged with their data setup."] : [];
   const chips: { label: string; clear: () => void }[] = [];
   if (filters.regions.length) chips.push({ label: `in ${filters.regions.join(", ")}`, clear: () => set({ regions: [] }) });
   if (filters.warehouse) chips.push({ label: "has a cloud data warehouse", clear: () => set({ warehouse: false }) });

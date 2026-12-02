@@ -1,5 +1,5 @@
 import type { Company } from "./ui-types";
-import { REGIONS, STATE_NAMES } from "./us-market-sizing";
+import { REGIONS, resolveStates, STATE_NAMES } from "./us-market-sizing";
 
 /**
  * Demo Mode "conversational ICP": plain-English filters applied to the static demo firms. Pure, offline, no AI, no network, no database.
@@ -12,8 +12,9 @@ export interface DemoFilters {
   tools: string[];
   requireGrowth?: boolean;
   exclude: string[];
-  /** Market sizing only (the demo firms' headquarters are not verified, so these do not filter the 12 firms). */
+  /** Region filters the 12 firms by their confirmed office states and the market size by Census state shares. */
   regions: string[];
+  /** Market sizing only: the 12 firms are not tagged with their data stack. */
   warehouse: boolean;
 }
 export const EMPTY_FILTERS: DemoFilters = { tools: [], exclude: [], regions: [], warehouse: false };
@@ -106,6 +107,11 @@ export function reasonDropped(c: Company, f: DemoFilters): string | null {
   if (f.minRevenueM != null && (rev == null || rev < f.minRevenueM)) return rev == null ? "Revenue not published" : `$${Math.round(rev)}M revenue (needs over $${f.minRevenueM}M)`;
   if (f.tools.length && !f.tools.some((t) => c.detectedTools.includes(t))) return `Does not name ${f.tools.map((t) => t.split(" (")[0]).join(" or ")} in public sources`;
   if (f.requireGrowth && !(c.demo?.growth.length)) return "No recent growth signal";
+  // Region: the firm needs a confirmed office (or its confirmed headquarters) in one of the chosen states.
+  if (f.regions.length) {
+    const want = resolveStates(f.regions);
+    if (c.demo && !c.demo.officeStates.some((s) => want.includes(s))) return `No confirmed office in ${f.regions.join(", ")}`;
+  }
   return null;
 }
 

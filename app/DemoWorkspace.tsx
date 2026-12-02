@@ -52,7 +52,7 @@ export default function DemoWorkspace({ step, setStep, onMode, me, onSignOut }: 
           )}
           {step === "overview" && <Overview companies={companies} demo onStep={setStep} />}
           {step === "icp" && <DemoIcpStep all={all} filters={filters} onFilters={setFilters} />}
-          {step === "market" && <DemoMarketStep companies={companies} />}
+          {step === "market" && <DemoMarketStep companies={companies} allFirms={all} filters={filters} />}
           {step === "pipeline" && (
             <PipelineStep companies={companies} demo busy={null} actions={{ runPipeline: NOOP, addToQueue: NOOP, runBatch: NOOP, stepBatch: NOOP, add: NOOP }}
               onDraft={toOutreach} onEvent={toEvents} onPartner={toPartners} onMark={async () => true} onChanged={NOOP} setToast={setToast} onOpenSettings={() => setStep("icp")} />

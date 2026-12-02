@@ -1,4 +1,5 @@
 import raw from "./demo/legal-firms.json";
+import places from "./demo/legal-office-places.json";
 import { DEFAULT_CRITERIA, DEFAULT_ICP } from "../config/icp-rules";
 import type { Company, DemoGrowth, DemoSource } from "./ui-types";
 
@@ -29,6 +30,12 @@ const SUFFIX = /\s*,?\s*\b(LLP|LLC|PLLC|PLC|P\.C\.|PC|Co\.)\s*$/i;
 export const shortName = (n: string) => n.replace(/\s*\([^)]*\)/g, "").replace(SUFFIX, "").replace(/\s*,\s*$/, "").trim();
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const monYear = (d: string | null | undefined) => { const m = d?.match(/^(\d{4})-(\d{2})/); return m ? `${MON[Number(m[2]) - 1]} ${m[1]}` : null; };
+
+const PLACES = places as unknown as Record<string, { city: string; state: string }[]>;
+/** Office cities confirmed on the firm's own pages (scripts/verify-offices.ts). */
+export const officePlacesOf = (f: Pick<RawFirm, "domain">) => (PLACES[f.domain] ?? []).map((p) => ({ city: p.city, state: p.state }));
+/** Every state with a confirmed office, plus the headquarters state when a checked page states it. */
+export const officeStatesOf = (f: Pick<RawFirm, "domain" | "hq_state" | "hq_evidence">) => [...new Set([...officePlacesOf(f).map((p) => p.state), ...(f.hq_evidence && f.hq_state ? [f.hq_state] : [])])];
 
 export function scoreFirm(f: RawFirm) {
   const m: { id: string; name: string; points: number; max: number; reason: string }[] = [];
@@ -109,7 +116,7 @@ export function buildDemoCompanies(rows: RawFirm[] = raw as unknown as RawFirm[]
       snapshots: sources.map((s, i) => ({ id: `demo-${idx}-${i}`, url: s.url, kind: s.kind, scrapedAt: "2026-11-28T00:00:00.000Z", locationCount: null, openRoles: null, excerpt: s.quote })),
       contacts: f.leader ? [{ id: `demo-c-${idx}`, name: f.leader.name, role: f.leader.title, email: "", verificationStatus: "unknown", confidence: null, source: "firm leadership page", isPrimary: true }] : [],
       draft: { subject: draft.subject, body: draft.body, industryAngle: "Legal: use the client data already held, partners stay in control", competitorUsed: null, clientHook: top ? top.headline : off ? `${off} offices` : null, evidenceUrls: [...new Set([top?.url, f.offices?.url].filter(Boolean) as string[])], source: "demo", humanVerified: false, queued: false, sentAt: null, sendMode: null },
-      demo: { hq: f.hq_evidence ? [f.hq_city, f.hq_state].filter(Boolean).join(", ") : "", sources, growth, practiceAreas: practiceList(f.practice_areas) },
+      demo: { officePlaces: officePlacesOf(f), officeStates: officeStatesOf(f), hq: f.hq_evidence ? [f.hq_city, f.hq_state].filter(Boolean).join(", ") : "", sources, growth, practiceAreas: practiceList(f.practice_areas) },
     } satisfies Company;
   });
 }

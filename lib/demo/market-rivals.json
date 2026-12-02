@@ -1,0 +1,701 @@
+[
+  {
+    "name": "Hightouch",
+    "domain": "hightouch.com",
+    "category": "reverse_etl_cdp",
+    "sector": null,
+    "note": "Verified 2026-12-02 from hightouch.com and docs.hightouch.com. IMPORTANT for fair comparison: Hightouch is no longer only reverse ETL. Its docs say it can send email/SMS/push/in-app itself (Delivery), has an agent that drafts audiences from plain-language requests, and has optional Approvals before a campaign is sent (off by default, set per resource, per its docs). Marketers build audiences without SQL; data teams define models with the SQL editor / table selector / dbt. (Docs overview also says Customer Studio is Business-tier only; that sentence spans a link so it is not included as a strict quote.) No law-firm or legal industry page found (industry list: retail, financial services, travel, media, QSR, healthcare, B2B SaaS), so legal_focus is null. No parent/acquirer stated, owner_or_status null.",
+    "positioning": {
+      "quote": "Hightouch is a marketing platform that runs on your data warehouse.",
+      "url": "https://docs.hightouch.com/getting-started/welcome"
+    },
+    "data_in": {
+      "quote": "Your customer data stays in your warehouse, and every step works from it.",
+      "url": "https://docs.hightouch.com/getting-started/welcome"
+    },
+    "modeling": {
+      "quote": "Use Customer Studio to build audiences and lifecycle programs from your warehouse data, without writing SQL.",
+      "url": "https://docs.hightouch.com/customer-studio/overview"
+    },
+    "sends_messages": {
+      "quote": "Send email, SMS, push, and in-app messages from Hightouch to the audiences and journeys you build from your warehouse data.",
+      "url": "https://docs.hightouch.com/native-delivery/overview"
+    },
+    "ai": {
+      "quote": "The agent in the audience builder drafts audience conditions from a plain-language request.",
+      "url": "https://docs.hightouch.com/customer-studio/agents"
+    },
+    "governance": {
+      "quote": "Approvals put a review step between finishing a campaign and sending it.",
+      "url": "https://docs.hightouch.com/native-delivery/approvals"
+    },
+    "target_customer": {
+      "quote": "Marketing teams use it for the whole campaign: finding who to reach, creating the content, launching it on every channel, and measuring the results.",
+      "url": "https://docs.hightouch.com/getting-started/welcome"
+    },
+    "legal_focus": null,
+    "sector_focus": null,
+    "owner_or_status": null,
+    "extra_quotes": [
+      {
+        "fact": "modeling",
+        "quote": "Create Hightouch models using the SQL editor or the table selector which queries existing tables and views within your source.",
+        "url": "https://docs.hightouch.com/models/creating-models"
+      },
+      {
+        "fact": "modeling",
+        "quote": "Define the records to sync by selecting a table or writing SQL.",
+        "url": "https://hightouch.com/platform/reverse-etl"
+      },
+      {
+        "fact": "modeling",
+        "quote": "Customer Studio is Hightouch's no-code audience builder designed specifically for marketing teams.",
+        "url": "https://hightouch.com/platform/customer-studio"
+      },
+      {
+        "fact": "data_in",
+        "quote": "A Composable CDP activates data directly from your existing cloud data warehouse (Snowflake, Databricks, BigQuery, Redshift) instead of ingesting and storing a separate copy.",
+        "url": "https://hightouch.com/platform/composable-cdp"
+      },
+      {
+        "fact": "sends_messages",
+        "quote": "or sync audiences and content to the tools you already use.",
+        "url": "https://docs.hightouch.com/getting-started/welcome"
+      },
+      {
+        "fact": "sends_messages",
+        "quote": "Sync your audiences to any CRM, email, or ad platform",
+        "url": "https://hightouch.com/platform/customer-studio"
+      },
+      {
+        "fact": "governance",
+        "quote": "you approve its work before anything is saved, sent, or launched",
+        "url": "https://docs.hightouch.com/getting-started/welcome"
+      },
+      {
+        "fact": "governance",
+        "quote": "Approvals are off by default and set per resource.",
+        "url": "https://docs.hightouch.com/native-delivery/approvals"
+      },
+      {
+        "fact": "ai",
+        "quote": "You describe what you want in natural language, and it drafts or updates the conditions for you.",
+        "url": "https://docs.hightouch.com/customer-studio/agents"
+      }
+    ]
+  },
+  {
+    "name": "Census",
+    "domain": "getcensus.com",
+    "category": "reverse_etl_cdp",
+    "sector": null,
+    "note": "getcensus.com now 301-redirects to fivetran.com (home, /product -> fivetran.com/data-movement/activations, /pricing, docs.getcensus.com -> fivetran.com/docs/activations). Product facts therefore come from Fivetran-hosted pages (Fivetran Activations, previously Census). Acquisition: the only getcensus.com-served page that did not redirect is a Census-branded 404 page at https://www.getcensus.com/press (HTTP 404) whose banner says Census has been acquired by Fivetran and whose footer says Census, a Fivetran company. Fivetran's own docs also say Activations was previously known as Census. I did not find a dated press release on getcensus.com itself (its /press URL is the 404 page); the acquirer and 'acquired' status are stated on the getcensus.com banner, and Fivetran's news page was not used as a source. The Fivetran docs list Audience Hub (no-SQL visual segment builder, Enterprise plans). Census page states syncs to destinations; it does not state that the product itself sends email/SMS. No AI/natural-language audience feature, approval-before-send, or legal page found on checked pages -> null.",
+    "positioning": {
+      "quote": "Activations is a cloud-based product that enables you to configure managed, automated reverse ETL pipelines without writing code.",
+      "url": "https://fivetran.com/docs/activations"
+    },
+    "data_in": {
+      "quote": "It activates data from a centralized source of truth, such as a data warehouse, and delivers insights directly into the business tools where your teams make decisions.",
+      "url": "https://fivetran.com/docs/activations"
+    },
+    "modeling": {
+      "quote": "Basic Datasets - Connect directly to your data warehouse tables, views, or custom SQL queries",
+      "url": "https://fivetran.com/docs/activations/syncs"
+    },
+    "sends_messages": {
+      "quote": "Sync customer data from the data warehouse to marketing platforms to deliver targeted campaigns and personalized experiences.",
+      "url": "https://www.fivetran.com/data-movement/activations"
+    },
+    "ai": null,
+    "governance": null,
+    "target_customer": {
+      "quote": "Audience Hub is designed to help customer facing teams build segments for advertising and marketing activation directly on top of a Data Warehouse.",
+      "url": "https://fivetran.com/docs/activations/audience-hub"
+    },
+    "legal_focus": null,
+    "sector_focus": null,
+    "owner_or_status": null,
+    "extra_quotes": [
+      {
+        "fact": "owner_or_status",
+        "quote": "Fivetran Activations (previously known as Census)",
+        "url": "https://fivetran.com/docs/activations/census-migration-faq"
+      },
+      {
+        "fact": "modeling",
+        "quote": "Powerful visual exploration and creation of segments for targeting in campaigns. No SQL necessary.",
+        "url": "https://fivetran.com/docs/activations"
+      },
+      {
+        "fact": "modeling",
+        "quote": "Full-featured visual segment builder",
+        "url": "https://fivetran.com/docs/activations/audience-hub"
+      },
+      {
+        "fact": "target_customer",
+        "quote": "Audience Hub is available for Enterprise plans.",
+        "url": "https://fivetran.com/docs/activations/audience-hub"
+      }
+    ]
+  },
+  {
+    "name": "Clio",
+    "domain": "clio.com",
+    "category": "vertical_practice_saas",
+    "sector": null,
+    "note": "Clio's main pages (clio.com/, /pricing/, /features/legal-crm/, /features/integrations/ etc.) return a Cloudflare challenge (HTTP 403, 'Just a moment') to curl; I did NOT attempt to bypass it. Only pages that curl could fetch (200 OK) were used: /grow/, /manage/, /features/, /about/. All main facts are from clio.com/grow/ (Clio Grow: client intake + legal CRM + email marketing). The governance quote is about human review of AI intake decisions (consult/decline/refer/represent), not an approval gate on outbound marketing email. No audience-segmentation or modeling statement found on the fetchable pages (modeling null). No warehouse/zero-copy statement. No parent company stated on fetched pages (owner_or_status null).",
+    "positioning": {
+      "quote": "Clio Grow responds to inquiries, screens for fit and conflicts, books consultations, and turns good-fit leads into clients, 24/7.",
+      "url": "https://www.clio.com/grow/"
+    },
+    "data_in": {
+      "quote": "Clio Grow includes legal CRM capabilities such as contact records, lead sources, pipeline stages, communications, assignments, and reporting.",
+      "url": "https://www.clio.com/grow/"
+    },
+    "modeling": null,
+    "sends_messages": {
+      "quote": "Stay in touch. Send birthday greetings, event invitations, and firm updates by email.",
+      "url": "https://www.clio.com/grow/"
+    },
+    "ai": {
+      "quote": "AI client acquisition responds after hours, screens leads for fit and conflicts, books qualified prospects into an appointment, and nurtures them long after the case is closed.",
+      "url": "https://www.clio.com/grow/"
+    },
+    "governance": {
+      "quote": "Your team reviews consequential work and decides whether the firm will consult, decline, refer, or represent a prospective client.",
+      "url": "https://www.clio.com/grow/"
+    },
+    "target_customer": {
+      "quote": "Software for solos to Large Law and in-house teams, across every area of law.",
+      "url": "https://www.clio.com/grow/"
+    },
+    "legal_focus": {
+      "quote": "Clio Grow - Client Intake and CRM Software for Law Firms",
+      "url": "https://www.clio.com/grow/"
+    },
+    "sector_focus": null,
+    "owner_or_status": null,
+    "extra_quotes": [
+      {
+        "fact": "sends_messages",
+        "quote": "Grow AI sends intake forms and follows up on unsigned agreements.",
+        "url": "https://www.clio.com/grow/"
+      },
+      {
+        "fact": "positioning",
+        "quote": "Clio Manage - Law Practice Management Software | Clio",
+        "url": "https://www.clio.com/manage/"
+      },
+      {
+        "fact": "data_in",
+        "quote": "Connect Clio to 300+ apps your firm already relies on",
+        "url": "https://www.clio.com/grow/"
+      }
+    ]
+  },
+  {
+    "name": "Lawmatics",
+    "domain": "lawmatics.com",
+    "category": "vertical_practice_saas",
+    "sector": null,
+    "note": "Verified from lawmatics.com. Direct overlap with Sortment's pitch: legal CRM with audience segmentation and email/SMS marketing, plus Merlin Copilot (plain-English requests for reports/automations/data answers) which shows a preview of anything it makes and waits for approval. Note the Copilot approval is for what Copilot builds (automations/reports); the Merlin Engage quote (extra) covers human review before AI sends. Data lives in Lawmatics' own CRM (not a customer warehouse); integrates with Clio and other practice-management tools. Pricing page lists plans (Essential/Premium/Enterprise) with custom quotes; no prices stated. No parent company stated on fetched pages (owner_or_status null).",
+    "positioning": {
+      "quote": "The AI-powered legal CRM that turns client intake into a revenue driver",
+      "url": "https://www.lawmatics.com/"
+    },
+    "data_in": {
+      "quote": "From initial intake through ongoing client communication, our CRM for attorneys keeps every touchpoint in one timeline",
+      "url": "https://www.lawmatics.com/"
+    },
+    "modeling": {
+      "quote": "Group leads or clients by stage, practice area, or behavior with audience segmentation software.",
+      "url": "https://www.lawmatics.com/"
+    },
+    "sends_messages": {
+      "quote": "As soon as a lead submits a client intake form, Lawmatics automatically follows up with a personalized text or email.",
+      "url": "https://www.lawmatics.com/"
+    },
+    "ai": {
+      "quote": "Your team types what they need in plain English, and Copilot answers questions about leads, consults, and conversion",
+      "url": "https://www.lawmatics.com/ai/merlin-copilot"
+    },
+    "governance": {
+      "quote": "Copilot shows a preview of anything it makes and waits for your approval, and it sees only what your firm allows.",
+      "url": "https://www.lawmatics.com/ai/merlin-copilot"
+    },
+    "target_customer": {
+      "quote": "Thousands of law firms use Lawmatics to convert more leads into clients",
+      "url": "https://www.lawmatics.com/"
+    },
+    "legal_focus": {
+      "quote": "Qualify leads, follow up instantly, and turn more opportunities into clients for your law firm.",
+      "url": "https://www.lawmatics.com/"
+    },
+    "sector_focus": null,
+    "owner_or_status": null,
+    "extra_quotes": [
+      {
+        "fact": "data_in",
+        "quote": "Automatically sync matters from Lawmatics to Clio eliminating any need for multiple data entry.",
+        "url": "https://www.lawmatics.com/integrations/clio"
+      },
+      {
+        "fact": "modeling",
+        "quote": "Audience segmentation separates legal contacts into groups based on demographics like location, income, case type, and behavior.",
+        "url": "https://www.lawmatics.com/marketing-automation/audience-segmentation-tool"
+      },
+      {
+        "fact": "sends_messages",
+        "quote": "Create, manage & send to any segment of clients or leads with newsletter marketing for attorneys.",
+        "url": "https://www.lawmatics.com/"
+      },
+      {
+        "fact": "governance",
+        "quote": "The firm controls what Engage can send, when it acts on its own, and when a human reviews first.",
+        "url": "https://www.lawmatics.com/ai/merlin-engage"
+      },
+      {
+        "fact": "ai",
+        "quote": "Ask questions like how many consults you booked last week and get a quick count or a helpful chart.",
+        "url": "https://www.lawmatics.com/ai/merlin-copilot"
+      }
+    ]
+  },
+  {
+    "name": "HubSpot",
+    "domain": "hubspot.com",
+    "category": "crm",
+    "sector": null,
+    "note": "Verified from hubspot.com and knowledge.hubspot.com. No professional-services or legal industry page exists at the URLs tried (/industries/professional-services, /industry/professional-services, /industries/legal, /solutions/professional-services all 404), so legal_focus null. The governance quote is about reviewing AI-generated segment filters before saving, not an approval gate before sending email; the Sales-side 'Approve automatic CRM updates and follow-up drafts' quote is in extra. target_customer quote is concatenated nav text (heading + description) from the Solutions menu; HubSpot also offers an Enterprise edition. Data is HubSpot's own CRM; Data Hub (Enterprise) can 'Connect data warehouses and storage platforms' per its pricing blurb (extra) - warehouse-native/zero-copy is NOT stated. No parent company stated.",
+    "positioning": {
+      "quote": "The platform where your CRM, content, and campaigns actually work together.",
+      "url": "https://www.hubspot.com/products/marketing"
+    },
+    "data_in": {
+      "quote": "Automate manual email work and deliver personalized content to every contact at scale using CRM data.",
+      "url": "https://www.hubspot.com/products/marketing"
+    },
+    "modeling": {
+      "quote": "Create segments (previously called lists) to group records based on property values and other characteristics.",
+      "url": "https://knowledge.hubspot.com/segments/create-active-or-static-lists"
+    },
+    "sends_messages": {
+      "quote": "Design and send professional email campaigns with drag-and-drop editing features and pre-built templates",
+      "url": "https://www.hubspot.com/products/marketing/email"
+    },
+    "ai": {
+      "quote": "You can create AI-generated segments based on natural language prompts with Breeze Assistant",
+      "url": "https://knowledge.hubspot.com/segments/create-active-or-static-lists"
+    },
+    "governance": {
+      "quote": "Review and edit the filters and details as needed before saving.",
+      "url": "https://knowledge.hubspot.com/segments/create-active-or-static-lists"
+    },
+    "target_customer": {
+      "quote": "Startups & Small Businesses Find and reach customers Generate leads through content, AI, and automation.",
+      "url": "https://www.hubspot.com/products/marketing"
+    },
+    "legal_focus": null,
+    "sector_focus": null,
+    "owner_or_status": null,
+    "extra_quotes": [
+      {
+        "fact": "data_in",
+        "quote": "Connect data warehouses and storage platforms",
+        "url": "https://www.hubspot.com/products/data"
+      },
+      {
+        "fact": "ai",
+        "quote": "Start from a goal and let campaign agent plan your entire campaign based on brand, audience, and past performance.",
+        "url": "https://www.hubspot.com/products/marketing"
+      },
+      {
+        "fact": "sends_messages",
+        "quote": "Reach contacts on WhatsApp and SMS so no lead goes cold because you weren't on the right channel.",
+        "url": "https://www.hubspot.com/products/marketing"
+      },
+      {
+        "fact": "governance",
+        "quote": "Approve automatic CRM updates and follow-up drafts after every meeting",
+        "url": "https://www.hubspot.com/products/artificial-intelligence"
+      }
+    ]
+  },
+  {
+    "name": "Levitate",
+    "domain": "levitate.ai",
+    "category": "relational_outbound",
+    "sector": null,
+    "note": "Verified from levitate.ai. Strong overlap: AI assistant that can find contacts by plain-language criteria, AI drafts that stay drafts until approved (the Keep in Touch agent deliberately has no bulk send button, per the same page), a dedicated Legal industry page, and Matter Boards that bring matters in from Clio/MyCase/PracticePanther. Its own site targets small businesses (title: Relationship Intelligence for Small Businesses) and relationship-driven businesses of all kinds; mid-market is not stated. Data comes via integrations into Levitate (not a customer warehouse). The about page lists investors (Harbert Growth Partners etc.) but no parent/acquirer; footer shows company name 'Real Magic' which is not stated as a parent in a quotable sentence, so owner_or_status null. 'Lev' (the in-product assistant) is referred to as 'him' in the quoted sentence.",
+    "positioning": {
+      "quote": "Relationship Intelligence for any business that grows on repeat clients and referrals, powered by AI and your own Success Specialist.",
+      "url": "https://www.levitate.ai/"
+    },
+    "data_in": {
+      "quote": "Matter Boards bring your matters in from Clio, MyCase or PracticePanther.",
+      "url": "https://www.levitate.ai/industry/legal"
+    },
+    "modeling": {
+      "quote": "Find clients by matter stage or status, like everyone whose case just closed.",
+      "url": "https://www.levitate.ai/features/data-boards"
+    },
+    "sends_messages": {
+      "quote": "Send from your own inbox, so every email reads like you wrote it.",
+      "url": "https://www.levitate.ai/"
+    },
+    "ai": {
+      "quote": "Ask him to find every client in Wake County who has not heard from you since March.",
+      "url": "https://www.levitate.ai/features/ai"
+    },
+    "governance": {
+      "quote": "AI-drafted emails and social posts stay drafts until you approve them.",
+      "url": "https://www.levitate.ai/features/ai"
+    },
+    "target_customer": {
+      "quote": "Relationship Intelligence for Small Businesses",
+      "url": "https://www.levitate.ai/"
+    },
+    "legal_focus": {
+      "quote": "Levitate helps your firm show up, look the part, and stay top of mind with past clients and the attorneys who send you work.",
+      "url": "https://www.levitate.ai/industry/legal"
+    },
+    "sector_focus": null,
+    "owner_or_status": null,
+    "extra_quotes": [
+      {
+        "fact": "governance",
+        "quote": "Review what AI drafts before it goes out, or let routine work run on rules you set.",
+        "url": "https://www.levitate.ai/features/ai"
+      },
+      {
+        "fact": "governance",
+        "quote": "AI campaigns land in a review grid where you approve them one at a time or all at once.",
+        "url": "https://www.levitate.ai/features/ai"
+      },
+      {
+        "fact": "sends_messages",
+        "quote": "Tag the attorneys and professionals who send you work, and send each group its own campaigns",
+        "url": "https://www.levitate.ai/industry/legal"
+      },
+      {
+        "fact": "target_customer",
+        "quote": "Levitate works for relationship-driven businesses of all kinds.",
+        "url": "https://www.levitate.ai/"
+      },
+      {
+        "fact": "data_in",
+        "quote": "Your clients, policies, cases and donors come into Levitate automatically, so your outreach is always working from the latest information.",
+        "url": "https://www.levitate.ai/integrations"
+      }
+    ]
+  },
+  {
+    "name": "Karbon",
+    "domain": "karbonhq.com",
+    "category": "vertical_practice_saas",
+    "sector": "tax_accounting",
+    "note": "Karbon's pages describe practice management (work, email, client portal) with AI features; no page found describing bulk marketing campaigns or warehouse connection. Its integrations page lists Intuit Mailchimp and HubSpot connectors, i.e. marketing sends are handled by other tools. Segments are 'contact views', not described as campaign audiences.",
+    "positioning": {
+      "quote": "Boost productivity, strengthen client relationships, and drive profit with the #1-ranked accounting practice management software.",
+      "url": "https://karbonhq.com/"
+    },
+    "data_in": {
+      "quote": "In guided implementation, you export client and contact data, your specialist helps format it, and the team bulk-imports it.",
+      "url": "https://karbonhq.com/solution/client-management/"
+    },
+    "modeling": null,
+    "sends_messages": {
+      "quote": "Mail you send from Karbon reaches your client from your normal address and appears in your sent items.",
+      "url": "https://karbonhq.com/solution/email-management/"
+    },
+    "ai": {
+      "quote": "Karbon AI helps draft and refine client emails, summarize conversations, suggest assignments, and flag missed time entries using the context of work already in Karbon.",
+      "url": "https://karbonhq.com/feature/ai/"
+    },
+    "governance": {
+      "quote": "By default, agent workflows prepare work and recommendations for your team to approve, edit, or reject.",
+      "url": "https://karbonhq.com/feature/agents/"
+    },
+    "target_customer": {
+      "quote": "Karbon's agent workflows are purpose-built for accounting firms and run inside Karbon, where your client records, communications, work, deadlines, and firm knowledge already live.",
+      "url": "https://karbonhq.com/feature/agents/"
+    },
+    "legal_focus": null,
+    "sector_focus": {
+      "quote": "Practice Management Software for Accounting Firms",
+      "url": "https://karbonhq.com/"
+    },
+    "owner_or_status": null,
+    "extra_quotes": []
+  },
+  {
+    "name": "Canopy",
+    "domain": "getcanopy.com",
+    "category": "vertical_practice_saas",
+    "sector": "tax_accounting",
+    "note": "Canopy's marketing site (canopytax.com / getcanopy.com) returns a Cloudflare 403 to curl, so every Canopy fact comes from its public help center (support.getcanopy.com), which does fetch. Help-center wording is instructional, not marketing positioning. Coworker is described as open beta starting 2026-11-02 for Standard/Plus/Premium plans. Per-send review is an admin-configurable 'trust' setting (default Review required for send communications).",
+    "positioning": {
+      "quote": "Learn about Canopy's Client Engagement solution with features like Client Portal, Engagements, Email, and Client Requests.",
+      "url": "https://support.getcanopy.com/en/collections/9480143-client-engagement-client-portal"
+    },
+    "data_in": {
+      "quote": "Learn how to sync with third-parties like Quickbooks Online, Zapier, and the IRS!",
+      "url": "https://support.getcanopy.com/en/"
+    },
+    "modeling": {
+      "quote": "Use the tag filtering feature to identify clients with specific tags before proceeding.",
+      "url": "https://support.getcanopy.com/en/articles/9375970-send-bulk-emails"
+    },
+    "sends_messages": {
+      "quote": "Sending bulk emails can be convenient when sending document reminders, tax legislation updates, annual newsletters, etc.",
+      "url": "https://support.getcanopy.com/en/articles/9375970-send-bulk-emails"
+    },
+    "ai": {
+      "quote": "Coworker is an AI assistant built into Canopy. You describe a task in plain language,",
+      "url": "https://support.getcanopy.com/en/articles/17776771-faq-canopy-coworker"
+    },
+    "governance": {
+      "quote": "Before it creates drafts, changes records, sends emails or other communication, takes financial actions, works on many records at once, or deletes or archives anything, it asks for your approval by default.",
+      "url": "https://support.getcanopy.com/en/articles/17776771-faq-canopy-coworker"
+    },
+    "target_customer": null,
+    "legal_focus": null,
+    "sector_focus": {
+      "quote": "Set up your end-to-end automated Tax Workflow!",
+      "url": "https://support.getcanopy.com/en/collections/19816101-tax-workflow-automation"
+    },
+    "owner_or_status": null,
+    "extra_quotes": []
+  },
+  {
+    "name": "Mailchimp",
+    "domain": "mailchimp.com",
+    "category": "smb_email",
+    "sector": "tax_accounting",
+    "note": "Governance quote says the product builds flows 'so you can review and launch' (a review-before-launch step), not a multi-person approval workflow. The professional-services page also carries a case study from a tax-preparation franchise (One Stop Taxes). Mailchimp's own AI page lists 'ready-to-review campaign' only as Coming soon.",
+    "positioning": {
+      "quote": "Email marketing, powered by AI — your partner for converting more customers",
+      "url": "https://mailchimp.com/solutions/email-marketing-platform/"
+    },
+    "data_in": {
+      "quote": "Import from a connected app, upload a comma-separated value file (CSV), copy and paste email contacts from a spreadsheet like Microsoft Excel or Google Sheets, or enter info directly into the import table.",
+      "url": "https://mailchimp.com/help/import-contacts-mailchimp/"
+    },
+    "modeling": {
+      "quote": "To segment is to filter and divide similar contacts.",
+      "url": "https://mailchimp.com/help/getting-started-with-segments/"
+    },
+    "sends_messages": {
+      "quote": "Use this information to filter contacts into segments, and then send them targeted emails, text messages, or ads.",
+      "url": "https://mailchimp.com/help/getting-started-with-segments/"
+    },
+    "ai": {
+      "quote": "Mailchimp offers several AI marketing tools powered by Intuit Assist that make creating and managing campaigns easier.",
+      "url": "https://mailchimp.com/solutions/ai-tools/"
+    },
+    "governance": {
+      "quote": "Mailchimp is a marketing partner who helps you spot what to send next, then builds the flow so you can review and launch.",
+      "url": "https://mailchimp.com/solutions/marketing-automation-tools/"
+    },
+    "target_customer": {
+      "quote": "Mailchimp helps small businesses do big things, with the right tools and guidance every step of the way.",
+      "url": "https://mailchimp.com/why-mailchimp/"
+    },
+    "legal_focus": null,
+    "sector_focus": {
+      "quote": "Mailchimp empowers all professional services businesses Consulting firms",
+      "url": "https://mailchimp.com/solutions/email-sms-professional-services/"
+    },
+    "owner_or_status": null,
+    "extra_quotes": []
+  },
+  {
+    "name": "Salesforce",
+    "domain": "salesforce.com",
+    "category": "enterprise_martech",
+    "sector": "advisory_compliance",
+    "note": "Overlaps strongly with Sortment's pitch: Salesforce's Marketing Cloud data page claims Zero Copy access to Snowflake/BigQuery/Databricks and plain-language segment building with no SQL. Governance is null: the marketing pages talk about marketers setting 'guardrails' and not 'chasing approvals', and no page found states a human sign-off before sends. The sector page is the Salesforce professional-services CRM page (consulting), not a Marketing Cloud page; a separate page for 'accounting, tax, and audit firms' exists at https://www.salesforce.com/professional-services/accounting-crm/. 'Marketing Cloud Next' pages describe Agentforce-based features; Account Engagement is not named on the pages fetched.",
+    "positioning": {
+      "quote": "Humans work together with AI agents, your always-on brand ambassadors, to deliver adaptive customer experiences that grow customer relationships and revenue.",
+      "url": "https://www.salesforce.com/marketing/agentic-marketing/"
+    },
+    "data_in": {
+      "quote": "Connect any source without moving data Start using data from Snowflake, Google BigQuery, Databricks, and more without moving it.",
+      "url": "https://www.salesforce.com/marketing/data/"
+    },
+    "modeling": {
+      "quote": "Agentforce translates your prompt into precise segment attributes across real-time unified data with no SQL, no IT ticket, no waiting.",
+      "url": "https://www.salesforce.com/marketing/data/"
+    },
+    "sends_messages": {
+      "quote": "Set the goals and guardrails, and then let Campaign Agent handle everything for campaigns from content creation to deciding that to send based on customer intent signals.",
+      "url": "https://www.salesforce.com/marketing/"
+    },
+    "ai": {
+      "quote": "Simply describe the target audience you want to reach, and the agent translates your prompt into precise segment attributes across unified data, no SQL required.",
+      "url": "https://www.salesforce.com/marketing/agentic-marketing/"
+    },
+    "governance": null,
+    "target_customer": {
+      "quote": "B2B Agentic Marketing Platform Grow revenue with AI agents that unify accounts, engage buyers, and align marketing with sales.",
+      "url": "https://www.salesforce.com/marketing/"
+    },
+    "legal_focus": null,
+    "sector_focus": {
+      "quote": "Exceed client expectations, drive revenue growth, and increase innovation with trusted data, apps, and AI for consulting firms.",
+      "url": "https://www.salesforce.com/professional-services/consulting-crm/"
+    },
+    "owner_or_status": null,
+    "extra_quotes": []
+  },
+  {
+    "name": "GrowthLoop",
+    "domain": "growthloop.com",
+    "category": "warehouse_native",
+    "sector": "advisory_compliance",
+    "note": "Closest architectural rival (warehouse-native, no-code, natural-language audiences, approvals). No page found naming accounting, consulting, advisory or compliance firms; its industry pages cover commerce media, retail, finance (banking/financial services marketing), media & entertainment, telecom, healthcare & life sciences. Its sends are described on the product page as GrowthLoop Channels (email/SMS) alongside syncing audiences to other destinations.",
+    "positioning": {
+      "quote": "GrowthLoop | Agentic composable CDP",
+      "url": "https://www.growthloop.com/"
+    },
+    "data_in": {
+      "quote": "Build audiences with a real-time view of customer behavior, stored in your data warehouse.",
+      "url": "https://www.growthloop.com/product"
+    },
+    "modeling": {
+      "quote": "Empower marketers to build and activate audiences directly on your data cloud with a powerful no-code audience segmentation tool that helps them explore data, design segments, and launch campaigns fast.",
+      "url": "https://www.growthloop.com/product/audience-segmentation"
+    },
+    "sends_messages": null,
+    "ai": {
+      "quote": "Create audiences faster than ever before with natural language prompts — powered by your data, guided by your goals, and always under your control.",
+      "url": "https://www.growthloop.com/product/audience-segmentation"
+    },
+    "governance": {
+      "quote": "AI decisions should never happen in a black box, so you’ll have full visibility and approvals of the data-driven suggestions each agent makes.",
+      "url": "https://www.growthloop.com/product/ai-studio"
+    },
+    "target_customer": {
+      "quote": "The world’s leading enterprises trust GrowthLoop to compound growth",
+      "url": "https://www.growthloop.com/product/audience-segmentation"
+    },
+    "legal_focus": null,
+    "sector_focus": null,
+    "owner_or_status": null,
+    "extra_quotes": []
+  },
+  {
+    "name": "Braze",
+    "domain": "braze.com",
+    "category": "engagement_platform",
+    "sector": "advisory_compliance",
+    "note": "Consumer/brand lifecycle messaging platform (mobile, web, email, SMS, WhatsApp). Industry pages found: retail, financial services, travel, media, gaming, on-demand, QSR, sports; none for consulting, advisory, compliance or accounting firms. The approval quote is about AI QA corrections, not a general pre-send sign-off. Braze describes the plain-text-prompt segment building on the data platform page.",
+    "positioning": {
+      "quote": "Create customer experiences people actually want by bringing your data and messaging channels into one AI platform built for outcomes, not just output.",
+      "url": "https://www.braze.com/"
+    },
+    "data_in": null,
+    "modeling": {
+      "quote": "Tap into 100+ out-of-the-box filters or use a flexible SQL composer to reach the right subscriber.",
+      "url": "https://www.braze.com/product/email"
+    },
+    "sends_messages": null,
+    "ai": {
+      "quote": "Easily use 100+ out-of-the-box filters or plain text prompts to quickly build audience segments that are primed to engage—all without involving technical teams.",
+      "url": "https://www.braze.com/product/braze-data-platform"
+    },
+    "governance": {
+      "quote": "Operator helps you resolve any corrections caught in QA, subject to your approval and guidance.",
+      "url": "https://www.braze.com/product/ai-agents"
+    },
+    "target_customer": {
+      "quote": "MADE TO SCALE WITH COMPANIES OF ALL SIZES",
+      "url": "https://www.braze.com/"
+    },
+    "legal_focus": null,
+    "sector_focus": null,
+    "owner_or_status": null,
+    "extra_quotes": []
+  },
+  {
+    "name": "Financial Cents",
+    "domain": "financial-cents.com",
+    "category": "vertical_practice_saas",
+    "sector": "tax_accounting",
+    "note": "REPLACEMENT for TaxDome (taxdome.com and help.taxdome.com return a Cloudflare 403 challenge to curl, so TaxDome was dropped). The approval statement refers to its AI file agents (validate/rename/route client files), not to outreach campaigns.",
+    "positioning": {
+      "quote": "Accounting Practice Management Software | Financial Cents",
+      "url": "https://financial-cents.com/"
+    },
+    "data_in": {
+      "quote": "Import clients, link employees, and sync time logs effortlessly with QuickBooks Online.",
+      "url": "https://financial-cents.com/apps-and-integrations/"
+    },
+    "modeling": {
+      "quote": "Custom fields Create custom client properties and filter your client base by them.",
+      "url": "https://financial-cents.com/accounting-crm/"
+    },
+    "sends_messages": {
+      "quote": "Gmail Import and send emails directly from within FC, keeping your communications in one place.",
+      "url": "https://financial-cents.com/apps-and-integrations/"
+    },
+    "ai": {
+      "quote": "Alongside them, AI drafts client emails and generates workflow checklist templates from a single prompt.",
+      "url": "https://financial-cents.com/artificial-intelligence/"
+    },
+    "governance": {
+      "quote": "The agents are available on every Financial Cents plan, and your firm decides whether each one acts automatically or waits for approval.",
+      "url": "https://financial-cents.com/artificial-intelligence/"
+    },
+    "target_customer": {
+      "quote": "Financial Cents is the AI-forward practice management platform for small and growing firms.",
+      "url": "https://financial-cents.com/artificial-intelligence/"
+    },
+    "legal_focus": null,
+    "sector_focus": {
+      "quote": "CPA practice management software built to help you scale your firm.",
+      "url": "https://financial-cents.com/cpa-practice-management-software/"
+    },
+    "owner_or_status": null,
+    "extra_quotes": []
+  },
+  {
+    "name": "HubSpot",
+    "domain": "hubspot.com",
+    "category": "crm",
+    "sector": "advisory_compliance",
+    "note": "REPLACEMENT for Intapp (intapp.com and www.intapp.com return a Cloudflare 403 to curl, so Intapp was dropped). The professional-services page contains some template copy about equipment and distributors, so use only the headline claims. The governance quote is about meeting-follow-up CRM updates, not a pre-send approval for marketing email. data_in is a Data Hub claim about syncing with cloud data storage platforms, not zero-copy.",
+    "positioning": {
+      "quote": "HubSpot connects business development, delivery and account management in one place.",
+      "url": "https://www.hubspot.com/professional-services"
+    },
+    "data_in": {
+      "quote": "Cloud Data Storage Integrations Bidirectionally sync data across cloud data storage platforms.",
+      "url": "https://www.hubspot.com/products/data-hub"
+    },
+    "modeling": {
+      "quote": "List Segmentation Create a targeted list of contacts to deliver more personalized marketing campaigns.",
+      "url": "https://www.hubspot.com/products/marketing/marketing-automation"
+    },
+    "sends_messages": {
+      "quote": "Free Newsletter Builder Create beautiful, engaging emails and send them to targeted contact lists.",
+      "url": "https://www.hubspot.com/products/marketing/marketing-automation"
+    },
+    "ai": {
+      "quote": "Turn on ready-made agents for marketing, sales, and customer service, or build custom agents, using your prompts, your knowledge, and the customer data already in your CRM.",
+      "url": "https://www.hubspot.com/products/artificial-intelligence"
+    },
+    "governance": {
+      "quote": "Approve automatic CRM updates and follow-up drafts after every meeting",
+      "url": "https://www.hubspot.com/products/artificial-intelligence"
+    },
+    "target_customer": {
+      "quote": "Top-Rated CRM Software for Startups and Small Businesses",
+      "url": "https://www.hubspot.com/products/crm"
+    },
+    "legal_focus": null,
+    "sector_focus": null,
+    "owner_or_status": null,
+    "extra_quotes": []
+  }
+]

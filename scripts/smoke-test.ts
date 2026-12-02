@@ -7,7 +7,7 @@
 // It does call Gemini (needs GEMINI_API_KEY in .env), including Google Search grounding.
 //
 // Checks:
-//   1. withum.com is re-scraped: company_name is "Withum" and HQ + headcount are filled and cited
+//   1. a stable public company site (SMOKE_DOMAIN below) is re-scraped: company_name is its brand and HQ + headcount are filled and cited
 //   2. the whole-market whitespace synthesis over the 10 competitors completes cleanly
 //   3. Hunter contact lookup runs in test mode and burns no live credits
 import { execSync } from "node:child_process";
@@ -16,6 +16,10 @@ import path from "node:path";
 
 const root = path.join(__dirname, "..");
 const DB_FILE = path.join(root, "prisma", "smoke-test.db");
+// The site used to exercise the scraper. It must be a large, stable public site that answers ordinary browser requests with 200
+// (the previous target, withum.com, started returning 403 to automated requests). Change both lines together if this ever stops working.
+const SMOKE_DOMAIN = "hubspot.com";
+const SMOKE_BRAND = "HubSpot";
 
 // ---- environment (before any lib import, because lib/db creates the Prisma client on import) ----
 function loadDotEnv() {
@@ -54,19 +58,19 @@ async function main() {
   const { creditsToday } = await import("../lib/credits");
   type Facts = import("../lib/types").Facts;
 
-  // ---- 1. withum.com: brand name + grounded HQ / headcount ----
-  console.log("1. Re-scraping withum.com and analyzing it with Gemini (+ Google Search grounding)");
+  // ---- 1. a public company site: brand name + grounded HQ / headcount ----
+  console.log(`1. Re-scraping ${SMOKE_DOMAIN} and analyzing it with Gemini (+ Google Search grounding)`);
   process.env.REAL_DATA_ONLY = "true"; // strict: figures must be cited
-  const scraped = await scrapeDomain("withum.com", { force: true, delayMs: [300, 800] });
-  check("scrape reached withum.com", scraped.ok && !!scraped.companyId, `${scraped.pages} pages`);
+  const scraped = await scrapeDomain(SMOKE_DOMAIN, { force: true, delayMs: [300, 800] });
+  check(`scrape reached ${SMOKE_DOMAIN}`, scraped.ok && !!scraped.companyId, `${scraped.pages} pages`);
   if (!scraped.companyId) throw new Error("Scrape failed; cannot continue");
   const stored = await db.company.findUniqueOrThrow({ where: { id: scraped.companyId } });
-  check('scraper name is "Withum"', stored.name === "Withum", `scraped name = "${stored.name}"`);
+  check(`scraper name is "${SMOKE_BRAND}"`, stored.name === SMOKE_BRAND, `scraped name = "${stored.name}"`);
 
   await analyzeCompany(scraped.companyId);
   const c = await db.company.findUniqueOrThrow({ where: { id: scraped.companyId } });
   const facts = parseJSON<Facts | null>(c.facts, null);
-  check('company_name = "Withum" after analysis', c.name === "Withum", `name = "${c.name}"`);
+  check(`company_name = "${SMOKE_BRAND}" after analysis`, c.name === SMOKE_BRAND, `name = "${c.name}"`);
   const g = facts?.grounding ?? {};
   const via = (k: "hq_country" | "employee_count") => (g[k] ? `Google-grounded (${[...new Set(g[k]!.sources.map((s) => s.title))].slice(0, 3).join(", ") || "sources cited"})` : "stated on the website");
   check("HQ filled", !!c.hqCountry, c.hqCountry ? `${c.hqCountry}, ${via("hq_country")}` : "still unknown");

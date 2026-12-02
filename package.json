@@ -21,7 +21,8 @@
     "test:outreach": "tsx scripts/test-outreach.ts",
     "test:demo": "tsx scripts/test-demo-isolation.ts && tsx scripts/test-market-sizing.ts",
     "test:friendly": "tsx scripts/test-friendly.ts",
-    "test:sizing": "tsx scripts/test-market-sizing.ts"
+    "test:sizing": "tsx scripts/test-market-sizing.ts",
+    "test:smoke": "tsx scripts/smoke-test.ts"
   },
   "dependencies": {
     "@google/genai": "^1.0.0",

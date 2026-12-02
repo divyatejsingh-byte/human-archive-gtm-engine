@@ -9,7 +9,7 @@ import path from "node:path";
 import { applyDemoIcp, EMPTY_FILTERS, hasFilters, parseDemoIcp } from "../lib/demo-icp";
 import { demoRewrite } from "../lib/demo-rewrite";
 import { buildDemoCompanies } from "../lib/demo-legal";
-import { buildDemoNarrative } from "../lib/demo-market";
+import { buildSectorNarrative, rivalsFor, type DemoSector } from "../lib/demo-market";
 import { buildDemoPartners } from "../lib/demo-partners";
 
 const root = path.resolve(__dirname, "..");
@@ -81,15 +81,44 @@ console.log("\n(4) Local rewrite never adds an unverified fact");
   check("the note says no AI was used", /no AI/.test(a.note));
 }
 
-console.log("\n(5) Demo narrative and partners are static and honest");
+console.log("\n(5) Demo Step 02: three sectors, four parts, every rival line sourced");
 {
-  const parts = buildDemoNarrative(buildDemoCompanies());
-  check("four parts", parts.length === 4 && parts.map((p) => p.id).join("") === "1234");
-  check("rival material is labelled not verified", parts[1].basedOn.every((b) => b.unverified) && parts[2].basedOn.every((b) => b.unverified));
-  check("no competitor is named in the wedge", !/clio|lawmatics|hubspot|mailchimp|hightouch|growthloop|activecampaign/i.test(parts[3].sentences.join(" ")));
+  const all = buildDemoCompanies();
+  const ctx = { companies: all, allFirms: all, filters: EMPTY_FILTERS };
+  const SECTORS_: DemoSector[] = ["legal", "tax_accounting", "advisory_compliance"];
+  const narr = Object.fromEntries(SECTORS_.map((s) => [s, buildSectorNarrative(s, ctx)])) as Record<DemoSector, ReturnType<typeof buildSectorNarrative>>;
+  check("three sectors, each with the four parts in order", SECTORS_.every((s) => narr[s].map((p) => p.id).join("") === "1234"));
+  const legal = rivalsFor("legal");
+  check("Legal lists Hightouch and Census (reverse-ETL), Clio and Lawmatics (practice software), HubSpot (CRM) and Levitate (relationship outreach)", ["Hightouch", "Census", "Clio", "Lawmatics", "HubSpot", "Levitate"].every((n) => legal.some((r) => r.name === n)), legal.map((r) => r.name).join());
+  const kinds = Object.fromEntries(legal.map((r) => [r.name, r.kindLabel]));
+  check("each Legal rival carries its kind", /Reverse-ETL/.test(kinds.Hightouch) && /Reverse-ETL/.test(kinds.Census) && /Practice/.test(kinds.Clio) && kinds.HubSpot === "CRM" && /Relationship/.test(kinds.Levitate));
+  const allRivals = SECTORS_.flatMap((s) => rivalsFor(s));
+  check("every statement about a rival links to a page with a quote", allRivals.every((r) => r.says.every((x) => /^https:\/\//.test(x.url) && x.quote.length > 8) && r.gaps.every((g) => /^https:\/\//.test(g.source.url) && g.source.quote.length > 8)));
+  check("no rival line has been left without evidence (every card has at least one quoted line)", allRivals.every((r) => r.says.length > 0));
+  const text = JSON.stringify(narr).toLowerCase();
+  check("no 'not verified' or 'unverified' label appears in Step 02", !/not verified|unverified|starter/.test(text) && !/not verified|unverified|starter/i.test(readFileSync(path.join(root, "app/DemoMarketStep.tsx"), "utf8")));
+  const ht = legal.find((r) => r.name === "Hightouch")!, cen = legal.find((r) => r.name === "Census")!;
+  check("Hightouch is described fairly: it sends messages itself and builds audiences without SQL", ht.strengths.some((s) => /send email, sms/i.test(s)) && ht.strengths.some((s) => /without sql/i.test(s)));
+  check("Hightouch is NOT said to need a separate sending tool", !ht.gaps.some((g) => /separate tool|still does the sending/i.test(g.text)));
+  check("Census (Fivetran Activations) is described as syncing to marketing platforms and starting from tables or SQL", cen.gaps.some((g) => /separate tool still does the sending/i.test(g.text)) && cen.gaps.some((g) => /tables, views or custom SQL/.test(g.text)));
+  const p4 = narr.legal[3].bullets.map((b) => b.text).join(" ");
+  check("the differentiation names the three Sortment points and admits where rivals already do the same", /warehouse/.test(p4) && /plain English/.test(p4) && /sign-off/.test(p4) && /off by default/.test(p4) && /does not separate|not the difference|already/.test(p4));
+  check("no sentence claims Sortment is the only one", !/\b(only|unique|no other|nobody|first to)\b/i.test(p4.replace(/not the only/g, "")));
+  const narrow = buildSectorNarrative("legal", { companies: all.slice(0, 3), allFirms: all, filters: { ...EMPTY_FILTERS, minOffices: 15, regions: ["Midwest"], minStaff: 100 } });
+  const base = narr.legal[1].stats!, mine = narrow[1].stats!;
+  check("Part 2 recaps the active ICP and its numbers move with the filters", Number(mine[1].value.replace(/,/g, "")) < Number(base[1].value.replace(/,/g, "")) && /15\+ offices/.test(narrow[1].bullets.map((b) => b.text).join(" ")) && /Midwest/.test(narrow[1].bullets.map((b) => b.text).join(" ")));
+  check("Part 1 uses the real Census counts (Legal: 170,167 firms)", narr.legal[0].stats![0].value === "170,167" && narr.tax_accounting[0].stats![0].value === "120,379");
+
+  console.log("\n(6) Demo partners: Affinity replaces the weak sixth partner");
   const partners = buildDemoPartners();
+  check("six partners, Cloud Analytics Consulting is gone", partners.length === 6 && !partners.some((p) => /cloud analytics/i.test(p.name)));
+  const aff = partners.find((p) => /affinity/i.test(p.name));
+  check("Affinity Consulting Group is a legal systems integrator with a leadership team", !!aff && aff.typeLabel === "Legal systems integrator" && aff.leadership.length >= 3 && aff.leader?.title === "Chief Growth Officer");
+  check("Affinity names law-firm clients and every source has a quote and link", !!aff && aff.criteria.find((c) => c.id === "vertical_overlap")!.points === 30 && aff.sources.length >= 8 && aff.sources.every((s) => /^https:\/\//.test(s.url) && s.quote));
   check("every demo partner score is the sum of its four criteria and every source has a quote", partners.every((p) => p.criteria.length === 4 && p.score === p.criteria.reduce((a, c) => a + c.points, 0) && p.sources.every((s) => s.quote && s.url)));
-  check("partner drafts never name a competitor", partners.every((p) => !/hightouch|growthloop|lawmatics|clio grow/i.test(p.draft.body)));
+  const RIVAL_NAMES = /\b(hightouch|census|clio|lawmatics|hubspot|levitate|karbon|canopy|mailchimp|salesforce|growthloop|braze|financial cents|intapp|activecampaign)\b/i;
+  check("no partner email names any rival or competitor tool", partners.every((p) => !RIVAL_NAMES.test(p.draft.body) && !RIVAL_NAMES.test(p.draft.subject)), partners.filter((p) => RIVAL_NAMES.test(p.draft.body)).map((p) => p.name).join());
+  check("Affinity's email says nothing it cannot back: no named Clio or competitor, one clean co-sell ask", !!aff && /15-minute/.test(aff.draft.body) && !RIVAL_NAMES.test(aff.draft.body));
 }
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

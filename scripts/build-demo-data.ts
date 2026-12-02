@@ -42,7 +42,7 @@ async function check(quote: string | null | undefined, url: string | null | unde
 }
 
 interface PQ { quote: string; url: string }
-type RawPartnerIn = { name: string; hq_city?: string | null; hq_state?: string | null; serves_legal?: PQ | null; services?: ({ items?: string[] } & PQ) | null; tech_ecosystems?: ({ name: string } & PQ)[]; headcount?: ({ value: number } & PQ) | null; service_model?: ({ model: string | null } & PQ) | null; legal_clients_named?: ({ count: number } & PQ) | null; leader?: ({ name: string; title: string } & PQ) | null } & Record<string, unknown>;
+type RawPartnerIn = { name: string; hq_city?: string | null; hq_state?: string | null; serves_legal?: PQ | null; services?: ({ items?: string[] } & PQ) | null; tech_ecosystems?: ({ name: string } & PQ)[]; headcount?: ({ value: number } & PQ) | null; service_model?: ({ model: string | null } & PQ) | null; legal_clients_named?: ({ count: number } & PQ) | null; leader?: ({ name: string; title: string } & PQ) | null; leadership?: ({ name: string; title: string } & PQ)[] } & Record<string, unknown>;
 const BROWSER_VERIFIED =(() => { const j = JSON.parse(readFileSync(path.resolve(__dirname, "browser-verified.json"), "utf8")) as Record<string, string[] | string>; return Object.fromEntries(Object.entries(j).filter(([k, v]) => !k.startsWith("_") && Array.isArray(v))) as Record<string, string[]>; })();
 const HQ_VERIFIED = (() => { const j = JSON.parse(readFileSync(path.resolve(__dirname, "hq-verified.json"), "utf8")) as Record<string, { quote: string; url: string; city: string; state: string } | string>; return Object.fromEntries(Object.entries(j).filter(([k, v]) => !k.startsWith("_") && typeof v === "object")) as Record<string, { quote: string; url: string; city: string; state: string }>; })();
 const report: { firm: string; field: string; ok: boolean; why: string }[] = [];
@@ -71,6 +71,24 @@ async function main() {
     console.log(`events kept: ${events.length} of ${j.events.length}; journals kept: ${journals.length} of ${j.journals.length}`);
     return;
   }
+  // Rivals files: array of rivals, each fact {quote, url}; extra_quotes: [{fact?, quote, url}]. Only quotes found on the cited page are kept.
+  if (files.every((f) => /rivals/i.test(f))) {
+    const FACTS = ["positioning", "data_in", "modeling", "sends_messages", "ai", "governance", "target_customer", "legal_focus", "sector_focus", "owner_or_status"];
+    const rows = files.flatMap((f) => JSON.parse(readFileSync(f, "utf8")) as Record<string, unknown>[]);
+    const outR: Record<string, unknown>[] = [];
+    for (const r of rows) {
+      const name = String(r.name);
+      const kept: Record<string, unknown> = { name, domain: r.domain, category: r.category, sector: r.sector ?? null, note: r.note ?? null };
+      for (const k of FACTS) kept[k] = await keep(name, k, r[k] as { quote: string; url: string } | null);
+      const extra = ((await Promise.all((((r.extra_quotes as { fact?: string; quote: string; url: string }[]) ?? [])).map((e, i) => keep(name, "extra[" + i + "]", e)))).filter(Boolean));
+      kept.extra_quotes = extra;
+      outR.push(kept);
+    }
+    writeFileSync(path.resolve(__dirname, "../lib/demo/market-rivals.json"), JSON.stringify(outR, null, 2) + "\n");
+    for (const r of outR) { const rep = report.filter((x) => x.firm === r.name); console.log("  " + r.name + ": " + rep.filter((x) => x.ok).length + "/" + rep.length + " verified" + (rep.filter((x) => !x.ok).length ? " | dropped: " + rep.filter((x) => !x.ok).map((x) => x.field + " (" + x.why + ")").join("; ").slice(0, 200) : "")); }
+    console.log("rivals: " + outR.length);
+    return;
+  }
   // Partners file: array of partners, each fact with {quote, url}. Only partners whose "serves law firms" quote is confirmed are kept.
   if (files.length === 1 && /partners/i.test(files[0])) {
     const partners = JSON.parse(readFileSync(files[0], "utf8")) as RawPartnerIn[];
@@ -82,9 +100,12 @@ async function main() {
       const headcount = await keep(p.name, "headcount", p.headcount);
       const model = await keep(p.name, "service_model", p.service_model);
       const clients = await keep(p.name, "legal_clients_named", p.legal_clients_named);
-      const leader = await keep(p.name, "leader", p.leader);
+      const leader0 = await keep(p.name, "leader", p.leader);
+      const leadership = ((await Promise.all((p.leadership ?? []).map((l, i) => keep(p.name, `leadership[${i}]`, l)))).filter(Boolean)) as NonNullable<RawPartnerIn["leadership"]>;
+      // The contact for a co-sell email: whoever runs growth, partnerships or business development, else the top executive.
+      const leader = leadership.find((l) => /growth|partnership|alliance|business development/i.test(l.title)) ?? leadership.find((l) => /chief executive|ceo|president|managing partner|founder/i.test(l.title)) ?? leadership[0] ?? leader0;
       // Headquarters were requested only when a page states them, but without a quote: they are not shown.
-      out.push({ ...p, hq_city: null, hq_state: null, serves_legal: serves, services, tech_ecosystems: eco, headcount, service_model: model, legal_clients_named: clients, leader });
+      out.push({ ...p, hq_city: null, hq_state: null, serves_legal: serves, services, tech_ecosystems: eco, headcount, service_model: model, legal_clients_named: clients, leader, leadership });
     }
     const kept = out.filter((p) => p.serves_legal);
     writeFileSync(path.resolve(__dirname, "../lib/demo/legal-partners.json"), JSON.stringify(kept, null, 2) + "\n");

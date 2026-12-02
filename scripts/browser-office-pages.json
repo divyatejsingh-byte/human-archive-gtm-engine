@@ -1,0 +1,9 @@
+{
+  "_note": "Office pages that block plain HTTP clients (HTTP 403). The text below was captured from the real pages in a real browser on 2026-12-02 and is used only by scripts/verify-offices.ts.",
+  "spencerfane.com": [
+    { "url": "https://www.spencerfane.com/offices/", "text": "Locations National Reach, Reliable Relationships. Find one of our 40 locations near you. Austin Birmingham Cape Girardeau Chicago Dakota Dunes Dallas Denver Fayetteville Franklin Galveston Greenville Hendersonville Houston (Downtown) Houston (Galleria) Jefferson City Kansas City Las Vegas Minneapolis Nashville New Orleans New York Oklahoma City (Downtown) Oklahoma City (North Office) Omaha Overland Park Phoenix Plano Salt Lake City San Jose (Silicon Valley) Santa Fe Santa Monica (Los Angeles) Springfield St. Cloud St. George St. Louis Tampa Tulsa Washington, D.C. Westlake Village Wichita" }
+  ],
+  "armstrongteasdale.com": [
+    { "url": "https://www.armstrongteasdale.com/", "text": "Locations Chicago, IL Denver, CO Edwardsville, IL Jefferson City, MO Kansas City, MO Miami, FL New York, NY Philadelphia, PA St. Louis, MO Wilmington, DE" }
+  ]
+}
