@@ -397,7 +397,7 @@ const newLogs = (): ToolLog[] => [
 const newPrep = async (): Promise<Prep> => ({ stems: await knownStems(), seen: new Set<string>(), skippedKnown: 0, excluded: 0 });
 
 export async function startDiscovery(opts: { count?: number } = {}): Promise<DiscoverResult> {
-  const want = Math.max(1, Math.min(MAX_FIND, Math.round(opts.count ?? MAX_FIND)));
+  const want = Math.max(1, Math.min(MAX_FIND, Math.round(Number.isFinite(Number(opts.count)) ? Number(opts.count) : MAX_FIND)));
   const open = await db.discoveryRun.findFirst({ where: { status: "running" }, orderBy: { createdAt: "desc" } });
   if (open && (await runIsActive(open.id))) throw new Error("A search for new companies is still being scanned. Wait for it to finish first.");
   if (open) await db.discoveryRun.update({ where: { id: open.id }, data: { status: "done", finishedAt: new Date() } });

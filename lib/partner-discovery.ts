@@ -159,7 +159,7 @@ export async function partnerRunActive(runId?: string): Promise<boolean> {
 }
 
 export async function startPartnerDiscovery(opts: { count?: number } = {}): Promise<PartnerDiscoverResult> {
-  const want = Math.max(1, Math.min(MAX_FIND_PARTNERS, Math.round(opts.count ?? MAX_FIND_PARTNERS)));
+  const want = Math.max(1, Math.min(MAX_FIND_PARTNERS, Math.round(Number.isFinite(Number(opts.count)) ? Number(opts.count) : MAX_FIND_PARTNERS)));
   if (await partnerRunActive()) throw new Error("The agencies from the last search are still being scanned. Wait for that to finish first.");
   const icp = await getIcp();
   const industries = icp.target_verticals.filter((v) => v.key !== "other").map((v) => ({ key: v.key, label: v.label }));
@@ -257,10 +257,10 @@ export interface ScanDeps {
  * name, title and any public phone number are read by Gemini from the pages (and kept only if the pages back them). The email and direct
  * phone come later, on request, from the Hunter-to-Apollo waterfall ("Get Email & Phone").
  */
-export async function scanPartner(partnerId: string, deps: ScanDeps = {}): Promise<string[]> {
+export async function scanPartner(partnerId: string, deps: ScanDeps = {}, preClaimed = false): Promise<string[]> {
   const log: string[] = [];
   const p = await db.channelPartner.findUniqueOrThrow({ where: { id: partnerId } });
-  await db.channelPartner.update({ where: { id: p.id }, data: { scanAttempts: { increment: 1 } } });
+  if (!preClaimed) await db.channelPartner.update({ where: { id: p.id }, data: { scanAttempts: { increment: 1 } } });
   try {
     const icp = await getIcp();
     const { pages, brand } = await (deps.fetchPages ?? fetchPartnerPages)(p.domain);
@@ -315,7 +315,11 @@ export async function stepPartners(max = 1): Promise<{ processed: number; log: s
   for (let i = 0; i < max; i++) {
     const next = await db.channelPartner.findFirst({ where: { scanState: "queued", scanAttempts: { lt: MAX_ATTEMPTS } }, orderBy: { createdAt: "asc" } });
     if (!next) break;
-    log.push(...(await scanPartner(next.id)));
+    // Claim by bumping the attempt counter only if it is still what we read: of two overlapping calls (two tabs, a retry after a slow reply) exactly one wins,
+    // so the same agency is never scanned (and paid for) twice and its attempts are not burned twice.
+    const claim = await db.channelPartner.updateMany({ where: { id: next.id, scanState: "queued", scanAttempts: next.scanAttempts }, data: { scanAttempts: { increment: 1 } } });
+    if (claim.count !== 1) continue;
+    log.push(...(await scanPartner(next.id, {}, true)));
     processed++;
   }
   return { processed, log, remaining: await db.channelPartner.count({ where: { scanState: "queued", scanAttempts: { lt: MAX_ATTEMPTS } } }) };

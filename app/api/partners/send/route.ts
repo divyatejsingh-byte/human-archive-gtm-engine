@@ -24,18 +24,29 @@ export async function POST(req: Request) {
 
   const key = process.env.RESEND_API_KEY;
   if (!key && strictMode()) return NextResponse.json({ error: "Real-data mode: sending needs RESEND_API_KEY. A practice send would look sent although nothing was emailed." }, { status: 400 });
+  // Atomic claim before emailing (see /api/send): one winner per approved version of the text.
+  const claim = await db.channelPartner.updateMany({
+    where: { id: p.id, sentAt: null, sendMode: null, status: "approved_to_send", updatedAt: p.updatedAt },
+    data: { sendMode: "sending" },
+  });
+  if (claim.count !== 1) return NextResponse.json({ error: "This email is already being sent, was just sent, or was changed a moment ago. Refresh and check." }, { status: 409 });
+  const release = () => db.channelPartner.updateMany({ where: { id: p.id, sentAt: null, sendMode: "sending" }, data: { sendMode: null } });
+
   let mode: "resend" | "dry_run" = "dry_run";
   let resendId: string | null = null;
   if (key) {
-    const { data, error } = await new Resend(key).emails.send({
-      from: process.env.RESEND_FROM || "Sortment <onboarding@resend.dev>",
-      to: [p.pocEmail],
-      subject: p.draftSubject,
-      text: p.draftBody,
-    });
-    if (error) return NextResponse.json({ error: `Resend: ${error.message}` }, { status: 502 });
-    mode = "resend";
-    resendId = data?.id ?? null;
+    try {
+      const { data, error } = await new Resend(key).emails.send(
+        { from: process.env.RESEND_FROM || "Sortment <onboarding@resend.dev>", to: [p.pocEmail], subject: p.draftSubject, text: p.draftBody },
+        { idempotencyKey: `partner-${p.id}-${p.updatedAt.getTime()}` },
+      );
+      if (error) { await release(); return NextResponse.json({ error: `Resend: ${error.message}` }, { status: 502 }); }
+      mode = "resend";
+      resendId = data?.id ?? null;
+    } catch (e) {
+      await release();
+      return NextResponse.json({ error: `Resend could not be reached: ${(e as Error).message}` }, { status: 502 });
+    }
   }
   await db.channelPartner.update({ where: { id: p.id }, data: { status: "contacted", sentAt: new Date(), sendMode: mode, resendId } });
   return NextResponse.json({ ok: true, mode, to: p.pocEmail, resendId });

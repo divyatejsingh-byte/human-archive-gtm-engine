@@ -35,6 +35,7 @@ export default function DiscoverPanel({ onChanged, onOpen, setToast }: { onChang
   const [st, setSt] = useState<Status | null>(null);
   const [phase, setPhase] = useState<"idle" | "searching" | "scanning">("idle");
   const stop = useRef(false);
+  useEffect(() => () => { stop.current = true; }, []); // leaving the screen stops the paid search/scan loop
 
   const refresh = useCallback(async () => {
     const r = await fetch("/api/discover", { cache: "no-store" });

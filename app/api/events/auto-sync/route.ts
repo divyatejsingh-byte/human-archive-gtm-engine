@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
+import { publicError } from "@/lib/http";
 import { after } from "next/server";
-import { authorizeCron, chainNext } from "@/lib/cronauth";
+import { authorizeCron, chainNext, chainDepth } from "@/lib/cronauth";
 import { syncEvents } from "@/lib/event-miner";
 
 export const maxDuration = 300;
@@ -30,7 +31,7 @@ async function handle(req: Request) {
   const parsed = sinceRaw ? new Date(sinceRaw) : null;
   const since = parsed && !isNaN(parsed.getTime()) ? parsed : new Date(Date.now() - WEEK);
   try {
-    const depth = Number(req.headers.get("x-chain-depth") ?? 0) || 0;
+    const depth = chainDepth(req);
     const work = async () => {
       const r = await syncEvents({ since, maxIndustries: chunk ? 1 : undefined });
       const chained = who === "cron" && chunk && r.remaining > 0 ? await chainNext(req, depth, 20, "/api/events/auto-sync?chunk=1") : false;
@@ -40,7 +41,7 @@ async function handle(req: Request) {
     after(() => work().catch((e) => console.error("[events auto-sync] failed:", (e as Error).message)));
     return NextResponse.json({ accepted: true, mode: "chunk", chainDepth: depth }, { status: 202 });
   } catch (e) {
-    return NextResponse.json({ error: (e as Error).message }, { status: 500 });
+    return NextResponse.json({ error: publicError(e) }, { status: 500 });
   }
 }
 export const GET = handle;

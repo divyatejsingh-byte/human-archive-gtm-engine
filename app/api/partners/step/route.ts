@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { publicError } from "@/lib/http";
 import { stepPartners } from "@/lib/partner-discovery";
 
 export const dynamic = "force-dynamic";
@@ -12,6 +13,6 @@ export async function POST() {
   try {
     return NextResponse.json(await stepPartners(1));
   } catch (e) {
-    return NextResponse.json({ error: (e as Error).message }, { status: 500 });
+    return NextResponse.json({ error: publicError(e) }, { status: 500 });
   }
 }

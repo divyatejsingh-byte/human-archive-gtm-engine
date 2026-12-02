@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useEscape } from "./useEscape";
 
 type Mode = "full" | "fast";
 interface Vertical { key: string; label: string }
@@ -41,6 +42,7 @@ function parseCsv(text: string): Record<string, string>[] {
 }
 
 export default function AddCompanyModal({ onClose, onDone }: { onClose: () => void; onDone: (msg: string, companyId?: string) => void }) {
+  useEscape(true, onClose);
   const [tab, setTab] = useState<"single" | "csv">("single");
   const [mode, setMode] = useState<Mode>("full");
   const [verticals, setVerticals] = useState<Vertical[]>([]);
@@ -53,18 +55,24 @@ export default function AddCompanyModal({ onClose, onDone }: { onClose: () => vo
   const [bulk, setBulk] = useState<{ summary: Record<string, number>; results: BulkResult[] } | null>(null);
 
   useEffect(() => {
-    fetch("/api/icp-config").then((r) => r.json()).then((d) => setVerticals(d.config.target_verticals));
+    fetch("/api/icp-config").then((r) => (r.ok ? r.json() : null)).then((d) => { if (d?.config?.target_verticals) setVerticals(d.config.target_verticals); }).catch(() => {});
   }, []);
 
   // Live domain normalization + duplicate warning.
   useEffect(() => {
     if (!f.domain.trim()) { setCheck(null); return; }
+    let stale = false; // a slow answer for an earlier spelling of the address must not replace the answer for what is typed now
     const t = setTimeout(async () => {
-      const r = await fetch(`/api/companies/custom?domain=${encodeURIComponent(f.domain)}`);
-      setCheck(await r.json());
-      setUpdateExisting(false);
+      try {
+        const r = await fetch(`/api/companies/custom?domain=${encodeURIComponent(f.domain)}`);
+        if (!r.ok) return;
+        const d = await r.json();
+        if (stale) return;
+        setCheck(d);
+        setUpdateExisting(false);
+      } catch { /* the check is a convenience; the server checks again on submit */ }
     }, 350);
-    return () => clearTimeout(t);
+    return () => { stale = true; clearTimeout(t); };
   }, [f.domain]);
 
   const rows = parseCsv(csvText);
@@ -75,8 +83,11 @@ export default function AddCompanyModal({ onClose, onDone }: { onClose: () => vo
 
   async function submitSingle() {
     setBusy(true); setErrors([]);
-    const r = await fetch("/api/companies/custom", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ entry: f, mode, updateExisting }) });
-    const d = await r.json().catch(() => ({}));
+    let r: Response; let d: Record<string, any> = {};
+    try {
+      r = await fetch("/api/companies/custom", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ entry: f, mode, updateExisting }) });
+      d = await r.json().catch(() => ({}));
+    } catch { setBusy(false); setErrors(["Could not reach the server. Check your connection and try again."]); return; }
     setBusy(false);
     if (!r.ok) { setErrors(d.errors ?? [d.error ?? `Failed (${r.status})`]); return; }
     const w = d.warnings?.length ? ` Warnings: ${d.warnings.join("; ")}` : "";
@@ -84,15 +95,18 @@ export default function AddCompanyModal({ onClose, onDone }: { onClose: () => vo
   }
   async function submitBulk() {
     setBusy(true); setErrors([]); setBulk(null);
-    const r = await fetch("/api/companies/custom/bulk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ rows, mode }) });
-    const d = await r.json().catch(() => ({}));
+    let r: Response; let d: Record<string, any> = {};
+    try {
+      r = await fetch("/api/companies/custom/bulk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ rows, mode }) });
+      d = await r.json().catch(() => ({}));
+    } catch { setBusy(false); setErrors(["Could not reach the server. Check your connection and try again."]); return; }
     setBusy(false);
     if (!r.ok) { setErrors(d.errors ?? [d.error ?? `Failed (${r.status})`]); return; }
-    setBulk(d);
+    setBulk(d as unknown as { summary: Record<string, number>; results: BulkResult[] });
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-auto bg-ink/40 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div role="dialog" aria-modal="true" aria-label="Add a company" className="fixed inset-0 z-50 flex items-start justify-center overflow-auto bg-ink/40 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="my-6 w-full max-w-2xl rounded-2xl bg-surface shadow-lift">
         <div className="flex items-center justify-between border-b px-6 py-4">
           <div>

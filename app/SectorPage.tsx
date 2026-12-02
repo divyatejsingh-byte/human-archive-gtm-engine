@@ -31,9 +31,13 @@ export default function SectorPage({ nicheKey, baseline, serper, maxPerSearch, o
   const [working, setWorking] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const r = await fetch(`/api/sectors?key=${encodeURIComponent(nicheKey)}`, { cache: "no-store" });
-    if (r.status === 404) { setMissing(true); return; }
-    setData(await r.json());
+    try {
+      const r = await fetch(`/api/sectors?key=${encodeURIComponent(nicheKey)}`, { cache: "no-store" });
+      if (r.status === 401) { window.location.href = "/login"; return; }
+      if (r.status === 404) { setMissing(true); return; }
+      if (!r.ok) return; // keep the last good data
+      setData(await r.json());
+    } catch { /* offline for a moment: keep the last good data */ }
   }, [nicheKey]);
   const running = data?.search.status === "running";
   useEffect(() => {

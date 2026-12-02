@@ -78,12 +78,19 @@ export default function PartnersTab({ setToast }: { setToast: (t: { msg: string;
   const [newDomain, setNewDomain] = useState("");
   const stop = useRef(false);
   const checked = useRef(false);
+  const loadSeq = useRef(0);
+  // Leaving the tab stops any running search/scan loop: they call paid services, and must not carry on out of sight.
+  useEffect(() => () => { stop.current = true; }, []);
 
   const load = useCallback(async (_force?: boolean) => {
     const qs = new URLSearchParams({ type, vertical, status });
     if (!checked.current) { qs.set("check", "1"); checked.current = true; }
-    const r = await fetch(`/api/partners?${qs}`, { cache: "no-store" });
-    if (r.ok) { const d = (await r.json()) as Data; setData(d); return d; }
+    const seq = ++loadSeq.current; // only the newest request may update the list (a slow older answer for a previous filter is dropped)
+    try {
+      const r = await fetch(`/api/partners?${qs}`, { cache: "no-store" });
+      if (r.status === 401) { window.location.href = "/login"; return null; }
+      if (r.ok) { const d = (await r.json()) as Data; if (seq === loadSeq.current) setData(d); return d; }
+    } catch { /* keep what is on screen */ }
     return null;
   }, [type, vertical, status]);
   useEffect(() => { load(); }, [load]);
@@ -128,8 +135,11 @@ export default function PartnersTab({ setToast }: { setToast: (t: { msg: string;
   async function act(action: string, extra: Record<string, unknown> = {}, okMsg?: string) {
     if (!sel) return false;
     setBusy(action);
-    const r = await fetch("/api/partners/action", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: sel.id, action, ...extra }) });
-    const d = await r.json().catch(() => ({}));
+    let r: Response; let d: Record<string, any> = {};
+    try {
+      r = await fetch("/api/partners/action", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: sel.id, action, ...extra }) });
+      d = await r.json().catch(() => ({}));
+    } catch { setBusy(null); setToast({ msg: "Could not reach the server. Please try again.", err: true }); return false; }
     setBusy(null);
     if (!r.ok) { setToast({ msg: d.error || "That did not work", err: true }); return false; }
     if (d.note) setToast({ msg: d.note }); else if (okMsg) setToast({ msg: okMsg });
@@ -137,10 +147,14 @@ export default function PartnersTab({ setToast }: { setToast: (t: { msg: string;
     return true;
   }
   async function send() {
-    if (!sel) return;
+    if (!sel || busy) return;
+    if (!window.confirm(`Send this email to ${sel.pocEmail ?? "the contact"} now? This cannot be undone.`)) return;
     setBusy("send");
-    const r = await fetch("/api/partners/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: sel.id }) });
-    const d = await r.json().catch(() => ({}));
+    let r: Response; let d: Record<string, any> = {};
+    try {
+      r = await fetch("/api/partners/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: sel.id }) });
+      d = await r.json().catch(() => ({}));
+    } catch { setBusy(null); setToast({ msg: "Could not reach the server. Check whether it was sent before trying again.", err: true }); return; }
     setBusy(null);
     if (!r.ok) { setToast({ msg: d.error || "The email could not be sent", err: true }); return; }
     setToast({ msg: d.mode === "resend" ? `Sent to ${d.to}` : "Recorded as sent (practice run: nothing was emailed)" });
@@ -159,9 +173,13 @@ export default function PartnersTab({ setToast }: { setToast: (t: { msg: string;
 
   async function enrichOne() {
     if (!sel) return;
+    if (busy) return;
     setBusy("enrich");
-    const r = await fetch(`/api/partners/${sel.id}/enrich`, { method: "POST" });
-    const d = await r.json().catch(() => ({}));
+    let r: Response; let d: Record<string, any> = {};
+    try {
+      r = await fetch(`/api/partners/${sel.id}/enrich`, { method: "POST" });
+      d = await r.json().catch(() => ({}));
+    } catch { setBusy(null); setToast({ msg: "Could not reach the server. Please try again.", err: true }); return; }
     setBusy(null);
     if (!r.ok) { setToast({ msg: d.error || "The search did not work", err: true }); return; }
     setToast({ msg: d.cached ? "Already saved. Nothing new to search." : `${d.email ? "Email found. " : "No email found. "}${d.phone ? "Phone found. " : "No phone found. "}${(d.notes ?? []).join(". ")}` });
@@ -187,7 +205,7 @@ export default function PartnersTab({ setToast }: { setToast: (t: { msg: string;
   }
 
   const q = data?.qualifyScore ?? 60;
-  const needEnrich = data ? data.partners.filter((p) => (p.partnerFitScore ?? 0) >= q && (p.status === "qualified" || p.status === "approved_to_send") && (!p.pocEmail || !p.pocPhone) && !(p.hunterLookupDone && p.apolloLookupDone)).length : 0;
+  const needEnrich = data ? data.partners.filter((p) => (p.partnerFitScore ?? 0) >= q && p.status === "qualified" && (!p.pocEmail || !p.pocPhone) && !(p.hunterLookupDone && p.apolloLookupDone)).length : 0;
   const hp = data?.providers;
   const pill = !hp ? null : hp.hunter.mode === "off" ? (hp.apollo.configured ? { text: "Using backup email finder", cls: "border-amber-200 bg-amber-50 text-amber-700" } : { text: "Email finder not set up yet", cls: "border-slate-200 bg-slate-100 text-slate-600" })
     : hp.hunter.exhausted ? (hp.apollo.configured ? { text: "Using backup email finder", cls: "border-amber-200 bg-amber-50 text-amber-700" } : { text: "Free searches used up", cls: "border-rose-200 bg-rose-50 text-rose-700" })
@@ -236,7 +254,7 @@ export default function PartnersTab({ setToast }: { setToast: (t: { msg: string;
             <select value={status} onChange={(e) => setStatus(e.target.value)} className={sel2 + " mt-1 block w-48"}><option value="all">All (hides Not a Fit)</option>{data?.statuses.map((s) => <option key={s} value={s}>{STATUS_LABEL[s] ?? s}</option>)}</select>
           </label>
           <div className="ml-auto flex items-center gap-2">
-            <input value={newDomain} onChange={(e) => setNewDomain(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addDomain()} placeholder="Add an agency website…" className={sel2 + " w-56"} />
+            <input value={newDomain} onChange={(e) => setNewDomain(e.target.value)} onKeyDown={(e) => e.key === "Enter" && !running && addDomain()} placeholder="Add an agency website…" className={sel2 + " w-56"} />
             <button onClick={addDomain} disabled={running || !newDomain.trim()} className="btn-secondary px-4 py-2 text-sm disabled:opacity-40">Add</button>
           </div>
         </div>

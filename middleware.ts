@@ -18,7 +18,16 @@ export async function middleware(req: NextRequest) {
   if (isPublic(pathname)) return NextResponse.next();
 
   const email = await verifySession(req.cookies.get(COOKIE)?.value);
-  if (email) return NextResponse.next();
+  if (email) {
+    // Defence in depth on top of SameSite=Lax: a browser-sent state-changing request must come from this same site.
+    const origin = req.headers.get("origin");
+    if (origin && req.method !== "GET" && req.method !== "HEAD" && req.method !== "OPTIONS") {
+      let same = false;
+      try { same = new URL(origin).host === req.nextUrl.host; } catch { /* malformed Origin: treated as cross-site */ }
+      if (!same) return NextResponse.json({ error: "Cross-site request blocked" }, { status: 403 });
+    }
+    return NextResponse.next();
+  }
 
   if (pathname.startsWith("/api/")) {
     return NextResponse.json({ error: "Not signed in" }, { status: 401 });
@@ -30,5 +39,6 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|svg|gif|webp|ico)$).*)"],
+  // The static-file exclusion applies to pages only; every /api path always goes through the session check (an /api route named "x.png" must not skip it).
+  matcher: ["/((?!api/|_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|svg|gif|webp|ico)$).*)", "/api/:path*"],
 };

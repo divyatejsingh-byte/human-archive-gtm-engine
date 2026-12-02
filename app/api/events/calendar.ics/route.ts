@@ -17,5 +17,5 @@ export async function GET(req: Request) {
       competitors: parseJSON<string[]>(e.competitorsPresent, []),
     })),
   );
-  return new Response(body, { headers: { "content-type": "text/calendar; charset=utf-8", "content-disposition": 'inline; filename="sortment-pulse-events.ics"', "cache-control": "public, max-age=600" } });
+  return new Response(body, { headers: { "content-type": "text/calendar; charset=utf-8", "content-disposition": 'inline; filename="sortment-pulse-events.ics"', "cache-control": "private, max-age=600" } });
 }

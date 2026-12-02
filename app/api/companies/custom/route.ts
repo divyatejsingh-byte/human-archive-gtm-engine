@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { publicError } from "@/lib/http";
 import { addCustomCompany, checkDomain, cleanEntry, CustomMode } from "@/lib/custom";
 
 export const maxDuration = 120;
@@ -26,6 +27,6 @@ export async function POST(req: Request) {
       return NextResponse.json({ exists: true, companyId: r.companyId, error: `${entry.domain} already exists. Confirm "update existing" to merge your context and re-run.` }, { status: 409 });
     return NextResponse.json({ ...r, warnings: [...warnings, ...r.warnings] });
   } catch (e) {
-    return NextResponse.json({ error: (e as Error).message }, { status: 500 });
+    return NextResponse.json({ error: publicError(e) }, { status: 500 });
   }
 }

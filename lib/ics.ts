@@ -2,16 +2,18 @@ import { createHmac, timingSafeEqual } from "crypto";
 
 /** The calendar link needs no sign-in (Google Calendar and Outlook cannot sign in), so it carries a secret token derived from AUTH_SECRET. */
 export function icsToken(): string | null {
-  const s = process.env.AUTH_SECRET;
+  // ICS_SECRET (optional) lets the calendar link change on its own: set a new value and the old link stops working, without signing everyone out.
+  const s = process.env.ICS_SECRET && process.env.ICS_SECRET.length >= 32 ? process.env.ICS_SECRET : process.env.AUTH_SECRET;
   return s && s.length >= 32 ? createHmac("sha256", s).update("sortment-pulse-events-ics-v1").digest("hex").slice(0, 32) : null;
 }
 export function icsTokenOk(given: string | null): boolean {
   const t = icsToken();
-  if (!t || !given || given.length !== t.length) return false;
-  return timingSafeEqual(Buffer.from(given), Buffer.from(t));
+  if (!t || !given) return false;
+  const a = Buffer.from(given), b = Buffer.from(t); // compare BYTES: 32 multi-byte characters have the right length but the wrong byte size, and timingSafeEqual throws on that
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
-const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r\n|\r|\n/g, "\\n").replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, "");
 const ymd = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, "");
 const stamp = (d: Date) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
 
@@ -59,7 +61,7 @@ export function buildIcs(events: IcsEvent[], now = new Date()): string {
       `DTEND;VALUE=DATE:${ymd(endExclusive)}`,
       `SUMMARY:${esc(e.title)}`,
       ...(where ? [`LOCATION:${esc(where)}`] : []),
-      `URL:${e.registrationUrl}`,
+      `URL:${/^https?:\/\/[^\s\u0000-\u001F\u007F]+$/i.test(e.registrationUrl) ? e.registrationUrl : ""}`,
       `DESCRIPTION:${esc(desc)}`,
       "END:VEVENT",
     );

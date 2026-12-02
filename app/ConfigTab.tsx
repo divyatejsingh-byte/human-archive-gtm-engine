@@ -52,11 +52,11 @@ function summarise(cfg: Rules): string {
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
-    <label className="block text-sm text-slate-700">
+    <div className="block text-sm text-slate-700">
       <span className="font-medium text-ink">{label}</span>
       <div className="mt-1">{children}</div>
       {hint && <span className="mt-1 block text-xs text-slate-500">{hint}</span>}
-    </label>
+    </div>
   );
 }
 
@@ -72,11 +72,15 @@ export default function ConfigTab({ onRequalified, onSaved, setToast }: { onRequ
   const [sizeExtra, setSizeExtra] = useState<{ regions: string[]; warehouse: boolean }>({ regions: [], warehouse: false });
 
   const load = useCallback(async () => {
-    const r = await fetch("/api/icp-config", { cache: "no-store" });
-    const { config } = await r.json();
-    setCfg(config);
-    setJsonText(JSON.stringify(config, null, 2));
-    setDirty(false);
+    try {
+      const r = await fetch("/api/icp-config", { cache: "no-store" });
+      if (r.status === 401) { window.location.href = "/login"; return; }
+      if (!r.ok) return;
+      const { config } = await r.json();
+      setCfg(config);
+      setJsonText(JSON.stringify(config, null, 2));
+      setDirty(false);
+    } catch { /* stay on "Loading…" and let the person retry */ }
   }, []);
   useEffect(() => { load(); }, [load]);
 
@@ -154,7 +158,11 @@ export default function ConfigTab({ onRequalified, onSaved, setToast }: { onRequ
   }
   function applyJson() {
     try {
-      setCfg(JSON.parse(jsonText)); setDirty(true); setErrors([]);
+      const parsed = JSON.parse(jsonText) as Record<string, unknown> | null;
+      // Anything that is valid JSON but not a full rule set (for example {} or null) would crash the form as it draws, so it is refused here.
+      if (!parsed || typeof parsed !== "object" || !parsed.criteria || !Array.isArray(parsed.target_verticals) || !Array.isArray(parsed.qualification_metrics) || !Array.isArray(parsed.target_poc_titles))
+        throw new Error("it is missing parts of the audience rules (criteria, target_verticals, qualification_metrics, target_poc_titles)");
+      setCfg(parsed as unknown as typeof cfg); setDirty(true); setErrors([]);
       setToast({ msg: "Loaded into the form. Press \"Save my audience rules\" to check and apply it." });
     } catch (e) {
       setErrors([`That text could not be read: ${(e as Error).message}`]);

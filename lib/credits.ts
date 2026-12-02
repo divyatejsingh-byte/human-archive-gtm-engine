@@ -21,8 +21,24 @@ export async function creditsToday() {
     credits: live.reduce((a, r) => a + r.credits, 0),
     liveCalls: live.length,
     mockCalls: rows.length - live.length,
-    limit: Number(process.env.HUNTER_DAILY_CREDIT_LIMIT) || 0, // 0 = no cap
+    limit: dailyLimit("HUNTER_DAILY_CREDIT_LIMIT", 100),
   };
+}
+
+/** A daily cap from the environment. Unset means the built-in default (so a loop can never spend without limit); an explicit 0 turns the cap off. */
+export function dailyLimit(name: string, dflt: number): number {
+  const raw = process.env[name];
+  if (raw === undefined || raw.trim() === "") return dflt;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : dflt;
+}
+
+/** Apollo People Match / Search calls today (every call can spend credits, phone reveals the most). */
+export async function assertApolloBudget() {
+  const limit = dailyLimit("APOLLO_DAILY_CALL_LIMIT", 60);
+  if (!limit) return;
+  const used = await db.creditLog.count({ where: { date: todayKey(), provider: "apollo", mock: false } });
+  if (used >= limit) throw new Error(`Apollo daily call limit reached (${used}/${limit}). Raise APOLLO_DAILY_CALL_LIMIT if you want more.`);
 }
 
 /** Throws before a live Hunter call if the optional daily credit cap is reached. */

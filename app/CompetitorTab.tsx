@@ -7,6 +7,8 @@ import MarketNarrative from "./MarketNarrative";
 import { CompanyAvatar } from "./Visuals";
 import { useDemo } from "./demo-context";
 import { SECTORS, sectorDef, servesSector, type SectorId } from "../lib/market-narrative";
+import { safeUrl } from "@/lib/safe-url";
+import { useEscape } from "./useEscape";
 
 interface Item { title: string; detail: string; evidence_competitors: string[] }
 interface Quote { quote: string; source: string; source_url: string; theme: string; added_at?: string; new_in_sync?: boolean }
@@ -149,12 +151,17 @@ export default function CompetitorTab({ setToast, onFilterVertical, onOpenSector
   const [data, setData] = useState<Data | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [showAdd, setShowAdd] = useState(false);
+  useEscape(showAdd || !!openId, () => { setShowAdd(false); setOpenId(null); });
   const [form, setForm] = useState({ name: "", domain: "", category: "smb_email_crm", notes: "", analyze: true });
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const r = await fetch("/api/competitors", { cache: "no-store" });
-    setData(await r.json());
+    try {
+      const r = await fetch("/api/competitors", { cache: "no-store" });
+      if (r.status === 401) { window.location.href = "/login"; return; } // signed out: go to sign-in instead of drawing an error as if it were data
+      if (!r.ok) return; // keep showing the last good data
+      setData(await r.json());
+    } catch { /* offline for a moment: keep the last good data */ }
   }, []);
   const running = data?.run?.status === "running";
   useEffect(() => {
@@ -407,7 +414,7 @@ export default function CompetitorTab({ setToast, onFilterVertical, onOpenSector
 
       {/* Battlecard drawer */}
       {open && (
-        <div className="fixed inset-0 z-40 flex justify-end bg-canvas/80 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && setOpenId(null)}>
+        <div role="dialog" aria-modal="true" aria-label="Competitor details" className="fixed inset-0 z-40 flex justify-end bg-canvas/80 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && setOpenId(null)}>
           <aside className="h-full w-full max-w-xl overflow-auto border-l bg-surface">
             <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b bg-surface px-6 py-4">
               <div className="min-w-0">
@@ -460,7 +467,7 @@ export default function CompetitorTab({ setToast, onFilterVertical, onOpenSector
                       <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-meta">
                         {q.new_in_sync && <span className="pill pill-brand" title={`Found in the latest sync${q.added_at ? ` (${new Date(q.added_at).toLocaleDateString()})` : ""}`}>New</span>}
                         <span>{THEME_LABEL[q.theme] ?? q.theme}</span>
-                        <a href={q.source_url} target="_blank" rel="noreferrer" className="text-accent-text hover:underline">{q.source}</a>
+                        <a href={safeUrl(q.source_url) || undefined} target="_blank" rel="noreferrer" className="text-accent-text hover:underline">{q.source}</a>
                       </div>
                     </blockquote>
                   ))}</div>
@@ -472,7 +479,7 @@ export default function CompetitorTab({ setToast, onFilterVertical, onOpenSector
                 {open.caseStudies.length ? (
                   <table className="w-full text-left text-xs"><thead><tr><th className="py-1">Client</th><th>Vertical</th><th>Claimed outcome</th></tr></thead>
                     <tbody>{open.caseStudies.map((c, i) => (
-                      <tr key={i} className="border-t align-top"><td className="py-1.5 pr-2 text-ink"><a href={c.source_url} target="_blank" rel="noreferrer" className="text-accent-text hover:underline">{c.client_name}</a></td><td className="pr-2">{c.vertical}</td><td>{c.claimed_outcome}</td></tr>
+                      <tr key={i} className="border-t align-top"><td className="py-1.5 pr-2 text-ink"><a href={safeUrl(c.source_url) || undefined} target="_blank" rel="noreferrer" className="text-accent-text hover:underline">{c.client_name}</a></td><td className="pr-2">{c.vertical}</td><td>{c.claimed_outcome}</td></tr>
                     ))}</tbody></table>
                 ) : <p className="text-xs text-meta">None extracted yet. Case studies are only taken from the competitor&apos;s own customer pages.</p>}
               </div>
@@ -481,7 +488,7 @@ export default function CompetitorTab({ setToast, onFilterVertical, onOpenSector
                 <details className="text-xs">
                   <summary className="eyebrow cursor-pointer">Where we found this ({open.sources.length})</summary>
                   <ul className="mt-3 space-y-1.5">{open.sources.map((s) => (
-                    <li key={s.id} className="flex gap-2"><span className="shrink-0 text-meta">{s.kind}</span><a href={s.url} target="_blank" rel="noreferrer" className="break-all text-accent-text hover:underline">{s.url}</a></li>
+                    <li key={s.id} className="flex gap-2"><span className="shrink-0 text-meta">{s.kind}</span>{safeUrl(s.url) ? <a href={safeUrl(s.url)} target="_blank" rel="noreferrer" className="break-all text-accent-text hover:underline">{s.url}</a> : <span className="break-all text-slate-500">{s.url}</span>}</li>
                   ))}</ul>
                 </details>
               )}
@@ -503,7 +510,7 @@ export default function CompetitorTab({ setToast, onFilterVertical, onOpenSector
 
       {/* Add competitor */}
       {showAdd && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center bg-canvas/80 p-4 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && setShowAdd(false)}>
+        <div role="dialog" aria-modal="true" aria-label="Add a competitor" className="fixed inset-0 z-50 flex items-start justify-center bg-canvas/80 p-4 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && setShowAdd(false)}>
           <div className="card mt-16 w-full max-w-md p-6">
             <h3 className="mb-4 text-base font-medium">Add competitor</h3>
             <div className="space-y-4">

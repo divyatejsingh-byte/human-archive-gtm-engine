@@ -4,6 +4,7 @@ import { hasSerper, serperSearch } from "./serper";
 import { countOpenRoles, detectTools, estimateLocations } from "./signals";
 import { extractBrandName } from "./brand";
 import { getIcp } from "./icp";
+import { readCapped, safeFetch } from "./safe-fetch";
 
 const USER_AGENTS = [
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
@@ -38,12 +39,13 @@ export async function fetchHtml(url: string, opts: { ms?: number; retries?: numb
     const t = setTimeout(() => ctl.abort(), ms);
     let wait = 0;
     try {
-      const r = await fetch(url, { headers: { "user-agent": nextUA(), accept: "text/html,*/*", ...headers }, signal: ctl.signal, redirect: "follow" });
-      if (r.ok) return await r.text();
+      const r = await safeFetch(url, { headers: { "user-agent": nextUA(), accept: "text/html,*/*", ...headers }, signal: ctl.signal });
+      if (r.ok) return await readCapped(r);
       if (r.status !== 429 && r.status !== 503) return null; // 404, 403, ...: not transient
       const ra = Number(r.headers.get("retry-after"));
-      wait = ra > 0 ? Math.min(ra * 1000, 30000) : 0;
-    } catch {
+      wait = ra > 0 ? Math.min(ra * 1000, 5000) : 0; // a hostile or busy site cannot park a worker for half a minute per retry
+    } catch (e) {
+      if (/^blocked:/.test((e as Error).message)) return null; // private/internal target: never retried, never fetched
       /* network error / timeout: treat as transient */
     } finally {
       clearTimeout(t);

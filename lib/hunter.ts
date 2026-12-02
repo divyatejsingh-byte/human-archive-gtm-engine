@@ -14,8 +14,8 @@ export const hunterMode = () => (testMode() ? "test" : process.env.HUNTER_API_KE
 async function hunter<T>(path: string, params: Record<string, string>, domain: string): Promise<T> {
   const live = hunterMode() === "live";
   if (live) await assertCreditBudget();
-  const qs = new URLSearchParams({ ...params, api_key: apiKey() });
-  const r = await fetch(`${BASE}${path}?${qs}`);
+  const qs = new URLSearchParams(params);
+  const r = await fetch(`${BASE}${path}?${qs}`, { headers: { "X-API-KEY": apiKey() }, signal: AbortSignal.timeout(20000) }); // key in a header (not the URL) so it never lands in logs; a stalled call cannot hang the worker
   if (!r.ok) throw new Error(`Hunter ${path} -> HTTP ${r.status}`);
   await logCredit(path.slice(1), domain, !live);
   return ((await r.json()) as { data: T }).data;
@@ -83,6 +83,7 @@ async function verify(email: string, domain: string, mock: boolean): Promise<{ s
  */
 export async function enrichCompany(companyId: string, opts: { force?: boolean } = {}) {
   const company = await db.company.findUniqueOrThrow({ where: { id: companyId }, include: { contacts: true } });
+  if (company.rejected) throw new Error("Hunter blocked: this lead was rejected. Restore it first (no credits were spent).");
   const icp = await getIcp();
   const score = company.icpScore ?? 0;
   if (company.shortlistStatus !== "shortlisted" || (!company.manuallyQualified && score < icp.pass_threshold))
@@ -204,12 +205,20 @@ export async function enrichCompany(companyId: string, opts: { force?: boolean }
     // Primary = best-ranked contact that is NOT quarantined; else best-ranked overall (shown, but unsendable).
     const bestIdx = verified.findIndex((x) => !isQuarantined(x.v.status));
     const primaryIdx = bestIdx >= 0 ? bestIdx : 0;
-    await db.contact.deleteMany({ where: { companyId } });
-    for (const [i, { c, v }] of verified.entries()) {
-      await db.contact.create({
-        data: { companyId, name: c.name, role: c.role, email: c.email, verificationStatus: v.status, confidence: v.score, source: c.source, isPrimary: i === primaryIdx },
-      });
-      saved++;
+    // Replace the looked-up contacts only when this lookup found someone (an empty result must not wipe good contacts), keep any a person typed in,
+    // and do the swap in one transaction so a crash cannot leave the company with no contacts.
+    if (verified.length) {
+      await db.$transaction([
+        db.contact.deleteMany({ where: { companyId, source: { not: "manual" } } }),
+        ...verified.map(({ c, v }, i) =>
+          db.contact.upsert({
+            where: { companyId_email: { companyId, email: c.email } },
+            create: { companyId, name: c.name, role: c.role, email: c.email, verificationStatus: v.status, confidence: v.score, source: c.source, isPrimary: i === primaryIdx },
+            update: { name: c.name, role: c.role, verificationStatus: v.status, confidence: v.score, source: c.source, isPrimary: i === primaryIdx },
+          }),
+        ),
+      ]);
+      saved = verified.length;
     }
   }
   await db.company.update({ where: { id: companyId }, data: { hunterEnrichedAt: new Date() } });

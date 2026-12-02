@@ -112,6 +112,9 @@ export async function draftEmail(companyId: string, feedback?: string): Promise<
     draft = mockDraft({ name: company.name, vertical: company.vertical, locations: company.estimatedLocations, tools, hook: company.newsHook, custom: company.customContext, wedge: comp?.wedge }, first, sender, urls, vert.label);
   }
 
+  // Never rewrite an email that has been (or is being) sent: the stored text must stay the text the prospect received.
+  const prior = await db.draft.findUnique({ where: { companyId }, select: { sentAt: true, sendMode: true } });
+  if (prior?.sentAt || prior?.sendMode === "sending") throw new Error("Already sent (or being sent); the stored email is not changed.");
   await db.draft.upsert({
     where: { companyId },
     create: {

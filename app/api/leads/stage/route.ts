@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { setContacted, stageRank } from "@/lib/funnel";
+import { readBody, str } from "@/lib/http";
 
 /**
  * Manual funnel controls. Body: { companyId, action, note?, estimatedDealValue? }
@@ -11,9 +12,10 @@ import { setContacted, stageRank } from "@/lib/funnel";
  * ("Approve & Send" moves a lead to contacted automatically inside /api/send.)
  */
 export async function POST(req: Request) {
-  const { companyId, action, note, estimatedDealValue } = (await req.json().catch(() => ({}))) as {
-    companyId?: string; action?: string; note?: string; estimatedDealValue?: number | string | null;
-  };
+  const b = await readBody(req);
+  const companyId = typeof b.companyId === "string" ? b.companyId : "";
+  const action = typeof b.action === "string" ? b.action : "";
+  const estimatedDealValue = b.estimatedDealValue as number | string | null | undefined;
   if (!companyId || !action) return NextResponse.json({ error: "companyId and action required" }, { status: 400 });
   const c = await db.company.findUnique({ where: { id: companyId }, include: { draft: true } });
   if (!c) return NextResponse.json({ error: "Lead not found" }, { status: 404 });
@@ -32,12 +34,12 @@ export async function POST(req: Request) {
     if (c.stage !== "contacted") return NextResponse.json({ error: "Only contacted leads can be marked converted" }, { status: 409 });
     let value: number | null = null;
     if (estimatedDealValue !== undefined && estimatedDealValue !== null && estimatedDealValue !== "") {
-      value = Number(estimatedDealValue);
-      if (!Number.isFinite(value) || value < 0) return NextResponse.json({ error: "estimatedDealValue must be a non-negative number" }, { status: 400 });
+      value = typeof estimatedDealValue === "number" || typeof estimatedDealValue === "string" ? Number(estimatedDealValue) : NaN;
+      if (!Number.isFinite(value) || value < 0 || value > 1e12) return NextResponse.json({ error: "estimatedDealValue must be a number from 0 to 1,000,000,000,000" }, { status: 400 });
     }
     await db.company.update({
       where: { id: companyId },
-      data: { stage: "converted", convertedAt: new Date(), conversionNote: (note ?? "").trim() || null, estimatedDealValue: value },
+      data: { stage: "converted", convertedAt: new Date(), conversionNote: str(b.note, 2000) || null, estimatedDealValue: value },
     });
     return NextResponse.json({ ok: true, stage: "converted" });
   }

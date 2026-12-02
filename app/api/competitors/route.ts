@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { publicError } from "@/lib/http";
 import { db, parseJSON } from "@/lib/db";
 import { addCompetitor, currentRun, ensureCompetitorSeed, getSettings, isDue, nextSyncOf, startRun, SYNC_DAYS } from "@/lib/competitors";
 import { CATEGORY_LABELS } from "@/config/competitors-seed";
@@ -57,7 +58,7 @@ export async function POST(req: Request) {
     if (b.analyze) await startRun([c.id], { synthesize: false });
     return NextResponse.json({ id: c.id, domain: c.domain, analyzing: !!b.analyze });
   } catch (e) {
-    return NextResponse.json({ error: (e as Error).message }, { status: 400 });
+    return NextResponse.json({ error: publicError(e) }, { status: 400 });
   }
 }
 

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { publicError } from "@/lib/http";
 import { discoveryStatus, MAX_FIND, startDiscovery, topUpDiscovery } from "@/lib/discover";
 import { queueStatus } from "@/lib/queue";
 
@@ -24,6 +25,6 @@ export async function POST(req: Request) {
     if (topUp) return NextResponse.json(await topUpDiscovery(topUp));
     return NextResponse.json(await startDiscovery({ count }));
   } catch (e) {
-    return NextResponse.json({ error: (e as Error).message }, { status: 409 });
+    return NextResponse.json({ error: publicError(e) }, { status: 409 });
   }
 }

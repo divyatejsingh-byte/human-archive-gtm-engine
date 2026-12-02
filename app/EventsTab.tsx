@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { useDemo } from "./demo-context";
 import legalData from "@/lib/demo/legal-events.json";
 import { demoFitScore, friendlyWhy, isOver, priorityOf, PRIORITY_HELP, PRIORITY_LABEL, PRIORITY_SHORT, topRecommended, type DemoEventRecord, type Priority } from "@/lib/event-priority";
+import { useEscape } from "./useEscape";
 
 interface Evidence { quote: string; url: string }
 interface Ev {
@@ -93,8 +94,9 @@ function OutboundModal({ ev, onClose, setToast, onDone }: { ev: Ev; onClose: () 
     setToast({ msg: `Added ${d.added.length}; ${d.skipped.length} skipped. They are being read now, so check Target Pipeline for them.` });
     onDone();
   }
+  useEscape(true, onClose);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4" onClick={onClose}>
+    <div role="dialog" aria-modal="true" aria-label="Add firms attending this event" className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="card w-full max-w-lg p-6 shadow-lift" onClick={(e) => e.stopPropagation()}>
         <h3 className="text-xl">Invite shortlisted firms</h3>
         <p className="mt-1 text-sm text-slate-600">Paste the websites of firms attending or exhibiting at <span className="font-medium text-ink">{ev.title}</span>. We read each website, and the email we write for them opens with &quot;Attending/Exhibiting at {ev.title}{where(ev) ? ` (${where(ev)})` : ""}&quot;. You still review and approve every email before it goes out.</p>

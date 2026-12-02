@@ -73,7 +73,7 @@ export async function startSectorSearch(opts: { nicheKey: string; criteria?: Par
   const existing = await db.sectorSearch.findUnique({ where: { nicheKey: niche.key } });
   // The current ICP, with this industry's own overrides (revenue, headcount, country) on top. Lists (exclusions, tools, keywords) always come from the live ICP.
   const criteria = normalizeCriteria({ ...base.criteria, ...(existing ? parseJSON(existing.criteria, {}) : {}), ...(opts.criteria ?? {}) });
-  const limit = Math.max(3, Math.min(MAX_PER_SEARCH, Math.round(opts.limit ?? 15)));
+  const limit = Math.max(3, Math.min(MAX_PER_SEARCH, Math.round(Number.isFinite(Number(opts.limit)) ? Number(opts.limit) : 15)));
   const data = { label: niche.label, status: "running", criteria: JSON.stringify(pickOverrides(criteria)), total: 0, done: 0, error: null, currentDomain: null, finishedAt: null };
   const search = existing
     ? await db.sectorSearch.update({ where: { id: existing.id }, data })

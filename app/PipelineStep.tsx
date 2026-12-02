@@ -7,6 +7,8 @@ import DiscoverPanel from "./DiscoverPanel";
 import { CompanyAvatar, EmptyArt } from "./Visuals";
 import StageControls, { OnMark } from "./StageControls";
 import { fmtRevenue } from "./Badges";
+import { safeUrl } from "@/lib/safe-url";
+import { useEscape } from "./useEscape";
 
 type Filter = "all" | "fit" | "other";
 const DOT: Record<string, string> = { full: "bg-emerald-500", partial: "bg-amber-400", none: "bg-slate-300" };
@@ -48,6 +50,7 @@ export default function PipelineStep({ companies, demo, busy, actions, onDraft, 
   const [filter, setFilter] = useState<Filter>("all");
   const [open, setOpen] = useState<string | null>(null);
   const [note, setNote] = useState<{ c: Company; text: string } | null>(null);
+  useEscape(!!note, () => setNote(null));
 
   const rows = useMemo(() => {
     const list = companies.filter((c) => (filter === "fit" ? c.shortlistStatus === "shortlisted" : filter === "other" ? c.shortlistStatus !== "shortlisted" : true));
@@ -166,7 +169,7 @@ export default function PipelineStep({ companies, demo, busy, actions, onDraft, 
                                   <dt className="text-slate-500">Tools</dt><dd>{c.detectedTools.join(", ") || "none named publicly"}</dd>
                                 </dl>
                                 <ul className="mt-3 space-y-1 text-[12.5px]">
-                                  {c.snapshots.slice(0, 5).map((s) => <li key={s.id}><a href={s.url} target="_blank" rel="noreferrer" className="inline-flex items-start gap-1 break-all text-cobalt hover:underline">{s.url}<svg className="mt-0.5 shrink-0" width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4.5 2.5h-2v7h7v-2M7 2.5h2.5V5M9.5 2.5 5.5 6.5" /></svg></a></li>)}
+                                  {c.snapshots.slice(0, 5).map((s) => <li key={s.id}><a href={safeUrl(s.url) || undefined} target="_blank" rel="noreferrer" className="inline-flex items-start gap-1 break-all text-cobalt hover:underline">{s.url}<svg className="mt-0.5 shrink-0" width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4.5 2.5h-2v7h7v-2M7 2.5h2.5V5M9.5 2.5 5.5 6.5" /></svg></a></li>)}
                                 </ul>
                                 {!demo && <div className="mt-3"><StageControls lead={c} onMark={onMark} compact /></div>}
                               </div>
@@ -184,7 +187,7 @@ export default function PipelineStep({ companies, demo, busy, actions, onDraft, 
       </div>
 
       {note && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/30 p-4" onClick={() => setNote(null)}>
+        <div role="dialog" aria-modal="true" aria-label="LinkedIn note" className="fixed inset-0 z-50 flex items-center justify-center bg-ink/30 p-4" onMouseDown={(e) => e.target === e.currentTarget && setNote(null)}>
           <div role="dialog" aria-label="LinkedIn connection note" onClick={(e) => e.stopPropagation()} className="w-full max-w-md rounded-2xl border bg-surface p-6 shadow-lift">
             <h2 className="text-[17px]">LinkedIn note for {note.c.name}</h2>
             <p className="mt-1 text-[13px] text-slate-500">A short connection note built only from facts we hold. You send it yourself.</p>

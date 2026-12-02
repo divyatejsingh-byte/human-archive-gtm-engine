@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { publicError } from "@/lib/http";
 import { db } from "@/lib/db";
 import { autoSyncIfDue, ensureCompetitorSeed, startRun } from "@/lib/competitors";
 
@@ -28,6 +29,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ runId: run.id, total: run.total });
   } catch (e) {
     const msg = (e as Error).message;
-    return NextResponse.json({ error: msg }, { status: msg.includes("in progress") ? 409 : 400 });
+    return NextResponse.json({ error: publicError(e) }, { status: msg.includes("in progress") ? 409 : 400 });
   }
 }

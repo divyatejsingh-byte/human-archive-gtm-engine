@@ -1,5 +1,6 @@
-import { assertCreditBudget, logCredit } from "./credits";
+import { assertApolloBudget, assertCreditBudget, logCredit } from "./credits";
 import { db } from "./db";
+import { withLock } from "./locks";
 import { titleMatcher } from "./icp";
 import { PARTNER_TITLES, QUALIFY_SCORE } from "./partner-logic";
 import { sleep } from "./scraper";
@@ -101,7 +102,7 @@ async function tierHunter(s: WfSubject, calls: { hunter: number }): Promise<Hunt
     const quota = r.status === 402 || r.status === 429 || /insufficient|usage_limit|quota|no credits|credits? (are )?(exhausted|used)/.test(body);
     if (!quota) return false;
     const a = await hunterAccount(); // free
-    await markHunterExhausted(`Hunter returned ${r.status}`, a.available === 0 ? a.resetDate : r.status === 429 && a.available == null ? null : a.resetDate);
+    await markHunterExhausted(`Hunter returned ${r.status}`, a.available === 0 || r.status === 402 ? a.resetDate : null); // a plain rate-limit 429 only pauses Hunter for a few minutes, not until the monthly reset
     return true;
   };
 
@@ -147,7 +148,7 @@ const realEmail = (e?: string | null) => (e && !/email_not_unlocked|not_unlocked
 
 async function tierApollo(s: WfSubject, first: string | null | undefined, last: string | null | undefined, calls: { apollo: number }): Promise<ApolloOut> {
   const headers = { "content-type": "application/json", "Cache-Control": "no-cache", "x-api-key": process.env.APOLLO_API_KEY! };
-  const post = (path: string, body: unknown) => { calls.apollo++; return http(`https://api.apollo.io/api/v1/${path}`, { method: "POST", headers, body: JSON.stringify(body) }); };
+  const post = async (path: string, body: unknown) => { await assertApolloBudget(); calls.apollo++; await logCredit(`apollo-${path}`, s.domain, false, "apollo"); return http(`https://api.apollo.io/api/v1/${path}`, { method: "POST", headers, body: JSON.stringify(body) }); };
   const fail = (r: Response): ApolloOut => ({ done: false, note: r.status === 401 || r.status === 403 ? "Apollo rejected the API key" : r.status === 402 ? "Apollo is out of credits" : r.status === 429 ? "Apollo rate limit reached; try again shortly" : `Apollo HTTP ${r.status}` });
 
   let body: Record<string, unknown> = { domain: s.domain, reveal_personal_emails: false, reveal_phone_number: true };
@@ -224,7 +225,8 @@ export async function runWaterfall(s: WfSubject): Promise<WfResult> {
   if (!s.apolloDone && incomplete) {
     if (!apolloConfigured()) r.notes.push("Apollo is not configured (set APOLLO_API_KEY) so there is no fallback");
     else {
-      const a = await tierApollo(s, r.firstName, r.lastName, r.calls);
+      // An Apollo failure (timeout, budget, bad reply) must not throw away what Hunter already found and charged for.
+      const a = await tierApollo(s, r.firstName, r.lastName, r.calls).catch((e: Error): ApolloOut => ({ done: false, note: `Apollo: ${e.message}` }));
       if (a.note) r.notes.push(a.note);
       if (a.done) r.apolloDone = true;
       if (a.email && !r.email) { r.email = a.email; r.emailStatus = a.status ?? "unknown"; r.emailSource = "apollo"; }
@@ -241,7 +243,10 @@ export async function runWaterfall(s: WfSubject): Promise<WfResult> {
 /* ---------------- adapters ---------------- */
 
 /** Partner: the waterfall on a QUALIFIED channel partner (score 60+), saving what it found. */
-export async function enrichPartner(id: string): Promise<{ result: WfResult; saved: boolean }> {
+export function enrichPartner(id: string): Promise<{ result: WfResult; saved: boolean }> {
+  return withLock(`partner:${id}`, () => enrichPartnerNow(id)); // a double click must not pay Hunter/Apollo twice
+}
+async function enrichPartnerNow(id: string): Promise<{ result: WfResult; saved: boolean }> {
   const p = await db.channelPartner.findUniqueOrThrow({ where: { id } });
   if ((p.partnerFitScore ?? 0) < QUALIFY_SCORE || p.status === "rejected") throw new Error(`Only qualified partners (fit score ${QUALIFY_SCORE}+) can be enriched; this one scored ${p.partnerFitScore ?? "n/a"}.`);
   const result = await runWaterfall({
@@ -257,14 +262,20 @@ export async function enrichPartner(id: string): Promise<{ result: WfResult; sav
       pocFirstName: result.firstName ?? p.pocFirstName, pocLastName: result.lastName ?? p.pocLastName, pocName: name ?? null, pocTitle: result.title ?? p.pocTitle,
       ...(result.email ? { pocEmail: result.email, emailStatus: result.emailStatus, enrichmentSource: result.emailSource ?? p.enrichmentSource } : {}),
       ...(result.phone ? { pocPhone: result.phone, phoneSource: result.phoneSource } : {}),
+      // A person approved the text for the recipient they saw. A different recipient needs a fresh approval.
+      ...(result.email && result.email !== p.pocEmail && p.status === "approved_to_send" ? { status: "qualified", approvedAt: null } : {}),
     },
   });
   return { result, saved: true };
 }
 
 /** Direct lead: the same waterfall, saving the contact the way the rest of the app expects (Contact row + company POC fields). */
-export async function enrichLead(companyId: string): Promise<{ result: WfResult; saved: boolean }> {
+export function enrichLead(companyId: string): Promise<{ result: WfResult; saved: boolean }> {
+  return withLock(`lead:${companyId}`, () => enrichLeadNow(companyId)); // a double click must not pay Hunter/Apollo twice
+}
+async function enrichLeadNow(companyId: string): Promise<{ result: WfResult; saved: boolean }> {
   const c = await db.company.findUniqueOrThrow({ where: { id: companyId }, include: { contacts: true } });
+  if (c.rejected) throw new Error("This lead was rejected. Restore it before looking up contact details (no credits were spent).");
   const primary = c.contacts.find((k) => k.isPrimary) ?? c.contacts[0];
   const full = primary?.name ?? c.pocName ?? "";
   const [first, ...rest] = full.trim().split(/\s+/).filter(Boolean);

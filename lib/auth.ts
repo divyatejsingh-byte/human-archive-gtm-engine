@@ -29,5 +29,6 @@ export function passwordOk(given: unknown): boolean {
 
 export function clientIp(req: Request): string {
   const h = req.headers;
-  return (h.get("x-forwarded-for") || "").split(",")[0].trim() || h.get("x-real-ip") || "local";
+  // On Vercel the platform sets these itself (a client cannot forge x-vercel-forwarded-for); only then is the first x-forwarded-for entry the caller.
+  return h.get("x-vercel-forwarded-for")?.split(",")[0].trim() || h.get("x-real-ip") || (h.get("x-forwarded-for") || "").split(",")[0].trim() || "local";
 }

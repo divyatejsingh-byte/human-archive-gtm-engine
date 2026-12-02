@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { publicError, readBody, str } from "@/lib/http";
 import { db } from "@/lib/db";
 import { addPartnerByDomain } from "@/lib/partner-discovery";
 import { draftPartnerEmail } from "@/lib/partner-draft";
@@ -14,7 +15,8 @@ export const maxDuration = 120;
  * Approval is the only way a partner reaches "approved_to_send"; editing or re-drafting an approved draft withdraws the approval.
  */
 export async function POST(req: Request) {
-  const b = (await req.json().catch(() => ({}))) as { id?: string; action?: string; subject?: string; body?: string; feedback?: string; domain?: string };
+  const raw = await readBody(req);
+  const b = { id: str(raw.id, 64), action: str(raw.action, 40), subject: str(raw.subject, 300), body: str(raw.body, 8000), feedback: str(raw.feedback, 1000), domain: str(raw.domain, 253) };
   try {
     if (b.action === "add") {
       if (!b.domain) return NextResponse.json({ error: "domain required" }, { status: 400 });
@@ -28,7 +30,7 @@ export async function POST(req: Request) {
     switch (b.action) {
       case "save_draft": {
         if (!b.subject?.trim() || !b.body?.trim()) return NextResponse.json({ error: "subject and body required" }, { status: 400 });
-        await db.channelPartner.update({ where: { id: p.id }, data: { draftSubject: b.subject.trim(), draftBody: b.body.trim(), ...(p.status === "approved_to_send" ? { status: "qualified", approvedAt: null } : {}) } });
+        await db.channelPartner.update({ where: { id: p.id }, data: { draftSubject: b.subject.replace(/[\r\n]+/g, " "), draftBody: b.body, ...(p.status === "approved_to_send" ? { status: "qualified", approvedAt: null } : {}) } });
         break;
       }
       case "redraft":
@@ -38,7 +40,10 @@ export async function POST(req: Request) {
         if (p.sentAt) return NextResponse.json({ error: "Already sent" }, { status: 409 });
         if (p.status !== "qualified") return NextResponse.json({ error: "Only a qualified partner can be approved" }, { status: 409 });
         if (!p.draftSubject || !p.draftBody) return NextResponse.json({ error: "There is no draft to approve" }, { status: 400 });
-        await db.channelPartner.update({ where: { id: p.id }, data: { status: "approved_to_send", approvedAt: new Date() } });
+        if (p.sendMode) return NextResponse.json({ error: "Already sent" }, { status: 409 });
+        // Conditional: only if the draft is still exactly what was read, so a save from another tab in between cannot be approved unseen.
+        if ((await db.channelPartner.updateMany({ where: { id: p.id, status: "qualified", sentAt: null, updatedAt: p.updatedAt }, data: { status: "approved_to_send", approvedAt: new Date() } })).count !== 1)
+          return NextResponse.json({ error: "This partner changed a moment ago. Refresh and approve again." }, { status: 409 });
         break;
       }
       case "unapprove":
@@ -63,6 +68,6 @@ export async function POST(req: Request) {
     const fresh = await db.channelPartner.findUniqueOrThrow({ where: { id: p.id } });
     return NextResponse.json({ ok: true, status: fresh.status, sendable: !!fresh.pocEmail && !isQuarantined(fresh.emailStatus) });
   } catch (e) {
-    return NextResponse.json({ error: (e as Error).message }, { status: 400 });
+    return NextResponse.json({ error: publicError(e) }, { status: 400 });
   }
 }

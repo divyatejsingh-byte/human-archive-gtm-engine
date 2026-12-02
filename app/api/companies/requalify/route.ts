@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { requalifyAll } from "@/lib/analyze";
+import { publicError } from "@/lib/http";
+import { withLock } from "@/lib/locks";
 
 export const maxDuration = 300;
 
@@ -9,8 +11,9 @@ export const maxDuration = 300;
  */
 export async function POST() {
   try {
-    return NextResponse.json(await requalifyAll());
+    return NextResponse.json(await withLock("requalify-all", () => requalifyAll()));
   } catch (e) {
-    return NextResponse.json({ error: (e as Error).message }, { status: 500 });
+    const m = publicError(e);
+    return NextResponse.json({ error: m }, { status: /already running/.test(m) ? 409 : 500 });
   }
 }

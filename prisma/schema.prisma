@@ -55,6 +55,9 @@ model Company {
   snapshots          Snapshot[]
   contacts           Contact[]
   draft              Draft?
+
+  @@index([shortlistStatus, icpScore])
+  @@index([stage])
 }
 
 model Snapshot {
@@ -68,6 +71,8 @@ model Snapshot {
   openRoles     Int?
   tools         String   @default("[]")
   scrapedAt     DateTime @default(now())
+
+  @@index([companyId])
 }
 
 model Contact {
@@ -84,6 +89,7 @@ model Contact {
   createdAt          DateTime @default(now())
 
   @@unique([companyId, email])
+  @@index([email])
 }
 
 model Draft {
@@ -155,6 +161,8 @@ model ScrapeQueue {
   updatedAt DateTime  @updatedAt
 
   @@index([runId])
+  @@index([status, createdAt])
+  @@index([jobId])
   @@map("scrape_queue")
 }
 
@@ -169,6 +177,7 @@ model CreditLog {
   createdAt DateTime @default(now())
 
   @@index([date])
+  @@index([date, provider])
   @@map("credit_log")
 }
 
@@ -214,6 +223,7 @@ model CompetitorSnapshot {
   themes       String     @default("[]") // pain-signal tags for review/community snippets
   scrapedAt    DateTime   @default(now())
 
+  @@index([competitorId, kind])
   @@map("competitor_snapshots")
 }
 
@@ -299,6 +309,7 @@ model SectorCandidate {
   reason    String?
   createdAt DateTime     @default(now())
 
+  @@index([searchId])
   @@map("sector_candidates")
 }
 
@@ -420,5 +431,6 @@ model ChannelPartner {
 
   @@index([status])
   @@index([runId])
+  @@index([scanState, createdAt])
   @@map("channel_partners")
 }

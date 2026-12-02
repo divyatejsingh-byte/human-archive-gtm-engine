@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { readBody, strList } from "@/lib/http";
 import { enqueueDomains, queueStatus } from "@/lib/queue";
 
 export const dynamic = "force-dynamic";
@@ -15,8 +16,8 @@ export async function GET(req: Request) {
 
 /** Body: { domains: string[] | string } — newline/comma separated string is accepted. Deduped. */
 export async function POST(req: Request) {
-  const { domains } = (await req.json().catch(() => ({}))) as { domains?: string[] | string };
-  const list = Array.isArray(domains) ? domains : String(domains ?? "").split(/[\s,;]+/);
-  if (!list.filter(Boolean).length) return NextResponse.json({ error: "domains required" }, { status: 400 });
+  const { domains } = await readBody(req);
+  const list = strList(Array.isArray(domains) ? domains : typeof domains === "string" ? domains.slice(0, 50_000).split(/[\s,;]+/) : [], 500, 253);
+  if (!list.length) return NextResponse.json({ error: "domains required (up to 500 at a time)" }, { status: 400 });
   return NextResponse.json(await enqueueDomains(list));
 }

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { publicError } from "@/lib/http";
 import { db } from "@/lib/db";
 import { getIcp, IcpCriteria } from "@/lib/icp";
 import { estimateSearches, listSectorSearches, MAX_PER_SEARCH, startSectorSearch, updateSectorCriteria } from "@/lib/sector";
@@ -41,7 +42,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ started: true, nicheKey: s.nicheKey, estimatedSearches: estimateSearches(b.limit ?? 15) });
   } catch (e) {
     const msg = (e as Error).message;
-    return NextResponse.json({ error: msg }, { status: msg.includes("already running") ? 409 : 400 });
+    return NextResponse.json({ error: publicError(e) }, { status: msg.includes("already running") ? 409 : 400 });
   }
 }
 
@@ -52,6 +53,6 @@ export async function PATCH(req: Request) {
   try {
     return NextResponse.json(await updateSectorCriteria(b.nicheKey, b.criteria as Partial<IcpCriteria>));
   } catch (e) {
-    return NextResponse.json({ error: (e as Error).message }, { status: 400 });
+    return NextResponse.json({ error: publicError(e) }, { status: 400 });
   }
 }

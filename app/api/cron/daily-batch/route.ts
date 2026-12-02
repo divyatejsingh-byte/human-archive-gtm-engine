@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
+import { publicError } from "@/lib/http";
 import { after } from "next/server";
-import { authorizeCron, chainNext } from "@/lib/cronauth";
+import { authorizeCron, chainNext, chainDepth } from "@/lib/cronauth";
 import { CHUNK_BUDGET_MS, CHUNK_DELAY, CHUNK_ITEMS, runBatch } from "@/lib/queue";
 
 export const maxDuration = 300;
@@ -28,7 +29,7 @@ async function handle(req: Request) {
   try {
     if (!chunk) return NextResponse.json(await runBatch());
 
-    const depth = Number(req.headers.get("x-chain-depth") ?? 0) || 0;
+    const depth = chainDepth(req);
     const work = async () => {
       const r = await runBatch({ maxItems: CHUNK_ITEMS(), budgetMs: CHUNK_BUDGET_MS(), delayMs: CHUNK_DELAY() });
       // Only scheduled/chained runs keep going; a person pressing the button advances exactly one step.
@@ -39,7 +40,7 @@ async function handle(req: Request) {
     after(() => work().catch((e) => console.error("[daily-batch chunk] failed:", (e as Error).message)));
     return NextResponse.json({ accepted: true, mode: "chunk", chainDepth: depth }, { status: 202 });
   } catch (e) {
-    return NextResponse.json({ error: (e as Error).message }, { status: 500 });
+    return NextResponse.json({ error: publicError(e) }, { status: 500 });
   }
 }
 export const GET = handle;

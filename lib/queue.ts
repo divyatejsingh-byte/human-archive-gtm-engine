@@ -14,11 +14,16 @@ const MAX_ATTEMPTS = 3;
 
 /** Add domains to the queue. Strict dedupe: each domain is queued at most once, ever. */
 /** Attach a reason-to-reach-out to a company's analyst context (the drafter uses it as the primary hook). Never duplicated. */
-async function addHook(companyId: string, hook: string) {
+async function addHook(companyId: string, rawHook: string) {
+  const hook = cleanHook(rawHook);
+  if (!hook) return;
   const c = await db.company.findUnique({ where: { id: companyId }, select: { customContext: true } });
   if (!c || (c.customContext ?? "").includes(hook)) return;
   await db.company.update({ where: { id: companyId }, data: { customContext: c.customContext ? `${hook}. ${c.customContext}` : hook } });
 }
+
+/** A hook ends up in the drafting prompt as trusted context, so it is one short plain line: no line breaks, no control characters. */
+export const cleanHook = (s: string) => s.replace(/[\u0000-\u001F\u007F]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 240);
 
 export async function enqueueDomains(input: string[], opts: { hook?: string } = {}) {
   const added: string[] = [];
@@ -44,8 +49,14 @@ export async function enqueueDomains(input: string[], opts: { hook?: string } = 
       skipped.push({ domain, reason: opts.hook ? "already known: not scanned again, event note added" : "company already analyzed" });
       continue;
     }
-    await db.scrapeQueue.create({ data: { domain, companyId: company?.id ?? null, hook: opts.hook ?? null } });
-    added.push(domain);
+    try {
+      await db.scrapeQueue.create({ data: { domain, companyId: company?.id ?? null, hook: opts.hook ?? null } });
+      added.push(domain);
+    } catch (e) {
+      // Two requests queued the same domain at once: the unique key let one in. That is "already queued", not a failure of the whole batch.
+      if ((e as { code?: string }).code !== "P2002") throw e;
+      skipped.push({ domain, reason: "already queued/processed" });
+    }
   }
   return { added, skipped };
 }
@@ -150,10 +161,10 @@ export async function runBatch(opts: { budgetMs?: number; maxItems?: number; del
   const deadline = started + (opts.budgetMs ?? num("BATCH_BUDGET_MS", 200_000));
   const job = await getJob();
   // Recover items stuck in "scraping" (crashed/timed-out invocation).
-  await db.scrapeQueue.updateMany({
-    where: { status: "scraping", claimedAt: { lt: new Date(Date.now() - 15 * 60_000) } },
-    data: { status: "queued" },
-  });
+  // An item that keeps killing its invocation (a site that hangs) is given up on after MAX_ATTEMPTS instead of being retried for ever.
+  const stale = { status: "scraping", claimedAt: { lt: new Date(Date.now() - 15 * 60_000) } };
+  await db.scrapeQueue.updateMany({ where: { ...stale, attempts: { gte: MAX_ATTEMPTS } }, data: { status: "failed", lastError: "Timed out repeatedly; gave up" } });
+  await db.scrapeQueue.updateMany({ where: stale, data: { status: "queued" } });
 
   const cap = opts.maxItems ? { max: opts.maxItems, n: 0 } : undefined;
   const workers = cap ? Math.min(CONCURRENCY(), cap.max) : CONCURRENCY();

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SECTORS, ageText, type Narrative, type NarrativePart, type SectorId } from "../lib/market-narrative";
+import { safeUrl } from "@/lib/safe-url";
 
 interface Reply { narrative: Narrative; generatedAt: string | null; cached: boolean; stale: boolean; gemini: boolean; cacheError?: string }
 
@@ -134,7 +135,7 @@ function Part({ index, part, faded }: { index: number; part: NarrativePart; fade
                 {part.basedOn.map((b, i) => (
                   <li key={i}>
                     {b.url
-                      ? <a href={b.url} target="_blank" rel="noreferrer" className="inline-flex items-start gap-1.5 text-accent-text hover:underline"><span className="mt-0.5"><External /></span><span className="min-w-0 break-words">{b.label}</span></a>
+                      ? <a href={safeUrl(b.url) || undefined} target="_blank" rel="noreferrer" className="inline-flex items-start gap-1.5 text-accent-text hover:underline"><span className="mt-0.5"><External /></span><span className="min-w-0 break-words">{b.label}</span></a>
                       : <span className="inline-flex items-start gap-1.5 text-meta"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-slate-300" aria-hidden />{b.label}</span>}
                   </li>
                 ))}

@@ -26,7 +26,10 @@ export default function LoginPage() {
         setError(j.error || "Something went wrong.");
       } else if (mode === "login") {
         const next = new URLSearchParams(window.location.search).get("next") || "/";
-        window.location.href = next.startsWith("/") && !next.startsWith("//") ? next : "/";
+        // Only a path on this same site is followed. "/\evil.com" and "/<tab>/evil.com" look like paths but browsers read them as another host.
+        let dest = "/";
+        try { const u = new URL(next, window.location.origin); if (u.origin === window.location.origin) dest = u.pathname + u.search + u.hash; } catch { /* keep "/" */ }
+        window.location.href = dest;
       } else {
         setInfo(j.message || "Done.");
       }

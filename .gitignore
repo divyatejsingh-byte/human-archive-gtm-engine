@@ -13,3 +13,5 @@ demo-video/
 # Database snapshots (contain real scraped data)
 backups/
 prisma/smoke-test.db*
+
+!.env.example

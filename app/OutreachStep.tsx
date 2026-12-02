@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Company } from "@/lib/ui-types";
 import { analyzeEmail, PART_META, type RubricPart } from "@/lib/email-rubric";
 import { buildSources, companyFacts, partTexts } from "@/lib/outreach-sources";
@@ -7,6 +7,7 @@ import { demoRewrite } from "@/lib/demo-rewrite";
 import { FIT_CLASS, fitLabel, STATUS_CLASS, statusTag } from "@/lib/friendly";
 import { verifLabel } from "./Badges";
 import { CompanyAvatar } from "./Visuals";
+import { safeUrl } from "@/lib/safe-url";
 
 type Post = (label: string, url: string, payload: unknown) => Promise<{ ok: boolean; data: any }>;
 type DemoDraft = { subject: string; body: string; approved: boolean };
@@ -42,6 +43,7 @@ export default function OutreachStep({ companies, selectedId, onSelect, demo, po
   const [hot, setHot] = useState<number | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const approving = useRef(false); // a fast double click must not save and approve twice
 
   const d = selected?.draft ?? null;
   const dd = selected ? demoDrafts[selected.id] : undefined;
@@ -99,8 +101,13 @@ export default function OutreachStep({ companies, selectedId, onSelect, demo, po
   }
   async function notAFit() {
     if (!selected || demo) { if (selected) setToast({ msg: "Demo records stay in place. Use Live Mode to reject real companies." }); return; }
-    const r = await post("reject", "/api/review", { companyId: selected.id, action: "reject" });
-    if (r.ok) { await reload(); onSelect(null); }
+    if (busy) return;
+    if (!window.confirm(`Mark ${selected.name} as not a good fit? Its draft will be unapproved and it leaves this list.`)) return;
+    setBusy("reject");
+    try {
+      const r = await post("reject", "/api/review", { companyId: selected.id, action: "reject" });
+      if (r.ok) { await reload(); onSelect(null); }
+    } finally { setBusy(null); }
   }
 
   /* ---------- no company picked ---------- */
@@ -233,7 +240,7 @@ export default function OutreachStep({ companies, selectedId, onSelect, demo, po
                   </>
                 ) : (
                   <>
-                    <button onClick={async () => { if (dirty && !demo && !(await saveEdits())) return; await approve(); }} disabled={!!busy || !subject.trim() || !body.trim()} className="btn-accent px-6 py-3 text-[15px]" title="Locks exactly this text. It does not send anything.">
+                    <button onClick={async () => { if (approving.current) return; approving.current = true; try { if (dirty && !demo && !(await saveEdits())) return; await approve(); } finally { approving.current = false; } }} disabled={!!busy || !subject.trim() || !body.trim()} className="btn-accent px-6 py-3 text-[15px]" title="Locks exactly this text. It does not send anything.">
                       {busy === "approve" ? "Approving…" : "Approve & Ready to Send"}
                     </button>
                     {dirty && <button onClick={saveEdits} disabled={!!busy} className="btn-secondary px-4 py-3 text-sm">Save my edits</button>}
@@ -297,7 +304,7 @@ export default function OutreachStep({ companies, selectedId, onSelect, demo, po
                       {s.backs.length > 0 && <span className="ml-auto flex gap-1">{s.backs.map((n) => <span key={n} className={`flex h-5 w-5 items-center justify-center rounded-full text-[10.5px] font-semibold text-white ${PART_DOT[n]}`} title={`Backs part ${n}`}>{n}</span>)}</span>}
                     </div>
                     {s.url ? (
-                      <a href={s.url} target="_blank" rel="noreferrer" className="group mt-1.5 flex items-start gap-1.5 break-words text-[14px] font-medium text-cobalt hover:underline">
+                      <a href={safeUrl(s.url) || undefined} target="_blank" rel="noreferrer" className="group mt-1.5 flex items-start gap-1.5 break-words text-[14px] font-medium text-cobalt hover:underline">
                         {s.title}
                         <svg className="mt-1 shrink-0 opacity-70 group-hover:opacity-100" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-label="Opens in a new tab"><path d="M4.5 2.5h-2v7h7v-2M7 2.5h2.5V5M9.5 2.5 5.5 6.5" /></svg>
                       </a>

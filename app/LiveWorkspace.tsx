@@ -45,7 +45,7 @@ export default function LiveWorkspace({ step, setStep, onMode, me, onSignOut }: 
       const r = await fetch("/api/icp-config", { cache: "no-store" });
       if (!r.ok) return;
       const { config } = await r.json();
-      setIcp({ criteria: config.criteria, scoringCriteria: (config.qualification_metrics as unknown[]).length, threshold: config.pass_threshold, industries: (config.target_verticals as { key: string; label: string; industry_context_prompt?: string }[]).filter((v) => v.key !== "other").map((v) => ({ key: v.key, label: v.label, blurb: (v.industry_context_prompt ?? "").split(/(?<=[.!?])s/)[0] ?? "" })) });
+      setIcp({ criteria: config.criteria, scoringCriteria: (config.qualification_metrics as unknown[]).length, threshold: config.pass_threshold, industries: (config.target_verticals as { key: string; label: string; industry_context_prompt?: string }[]).filter((v) => v.key !== "other").map((v) => ({ key: v.key, label: v.label, blurb: (v.industry_context_prompt ?? "").split(/(?<=[.!?])\s/)[0] ?? "" })) });
     } catch { /* keep the previous values */ }
   }, []);
   const load = useCallback(async () => {
@@ -114,7 +114,12 @@ export default function LiveWorkspace({ step, setStep, onMode, me, onSignOut }: 
               onOpenCompany={(id) => { setSelectedId(id); setStep("outreach"); }} />
           ) : (
             <CompetitorTab setToast={setToast}
-              onOpenSector={async (key) => { if (!sectorMeta) { const r = await fetch("/api/sectors"); if (r.ok) { const d = await r.json(); setSectorMeta({ baseline: d.baseline, serper: d.serper, maxPerSearch: d.maxPerSearch }); } } setSectorKey(key); }}
+              onOpenSector={async (key) => {
+                try {
+                  if (!sectorMeta) { const r = await fetch("/api/sectors"); if (!r.ok) throw new Error("not ok"); const d = await r.json(); setSectorMeta({ baseline: d.baseline, serper: d.serper, maxPerSearch: d.maxPerSearch }); }
+                  setSectorKey(key);
+                } catch { setToast({ msg: "Could not open that industry just now. Please try again.", err: true }); }
+              }}
               onFilterVertical={() => setStep("pipeline")} />
           ))}
           {step === "pipeline" && <PipelineStep companies={companies} demo={false} busy={busy} actions={actions} onDraft={toOutreach} onEvent={toEvents} onPartner={toPartners} onMark={onMark} onChanged={load} setToast={setToast} onOpenSettings={() => setStep("icp")} />}

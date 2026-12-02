@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
+import { publicError } from "@/lib/http";
 import { after } from "next/server";
 import { autoSyncIfDue } from "@/lib/competitors";
-import { authorizeCron, chainNext } from "@/lib/cronauth";
+import { authorizeCron, chainNext, chainDepth } from "@/lib/cronauth";
 
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
@@ -30,7 +31,7 @@ async function handle(req: Request) {
   try {
     if (!chunk) return NextResponse.json(await autoSyncIfDue({ inline: true }));
 
-    const depth = Number(req.headers.get("x-chain-depth") ?? 0) || 0;
+    const depth = chainDepth(req);
     const work = async () => {
       // A signed-in person pressing the step button works even when Auto-Sync is off (like "Sync Due Now").
       const r = await autoSyncIfDue({ inline: true, force: who === "session", maxCompetitors: CHUNK_COMPETITORS(), budgetMs: CHUNK_BUDGET_MS() });
@@ -44,7 +45,7 @@ async function handle(req: Request) {
     after(() => work().catch((e) => console.error("[auto-sync chunk] failed:", (e as Error).message)));
     return NextResponse.json({ accepted: true, mode: "chunk", chainDepth: depth }, { status: 202 });
   } catch (e) {
-    return NextResponse.json({ error: (e as Error).message }, { status: 500 });
+    return NextResponse.json({ error: publicError(e) }, { status: 500 });
   }
 }
 export const GET = handle;

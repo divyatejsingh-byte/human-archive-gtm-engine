@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { authConfigured, clientIp, isAllowed, normEmail } from "@/lib/auth";
 import { mailConfigured, sendMail } from "@/lib/mail";
+import { runInBackground } from "@/lib/background";
 import { limited } from "@/lib/ratelimit";
 
 export const runtime = "nodejs";
@@ -19,7 +20,7 @@ export async function POST(req: Request) {
   }
 
   const known = isAllowed(email);
-  const base = process.env.APP_URL || new URL(req.url).origin;
+  const base = (process.env.APP_URL || new URL(req.url).origin).replace(/\/$/, "");
   const message = `Hi,\n\nYou asked for your Sortment Pulse password.\n\nPassword: ${process.env.AUTH_PASSWORD}\n\nSign in at ${base}/login\n\nIf you didn't ask for this, you can ignore this email.`;
 
   if (!mailConfigured()) {
@@ -34,13 +35,13 @@ export async function POST(req: Request) {
     });
   }
 
+  // The email is sent after the answer goes out and failures are only logged, so the response (its content, its status AND its timing) is identical
+  // for an allowed and a non-allowed address: this endpoint cannot be used to find out who is on the list.
   if (known) {
-    try {
-      await sendMail(email, "Your Sortment Pulse password", message);
-    } catch (e) {
-      console.error("[forgot-password] send failed:", e instanceof Error ? e.message : e);
-      return NextResponse.json({ error: "Couldn't send the email right now. Please try again later." }, { status: 502 });
-    }
+    runInBackground(async () => {
+      try { await sendMail(email, "Your Sortment Pulse password", message); }
+      catch (e) { console.error("[forgot-password] send failed:", e instanceof Error ? e.message : e); }
+    });
   }
   return NextResponse.json({
     ok: true,
