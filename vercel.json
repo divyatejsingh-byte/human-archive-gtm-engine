@@ -1,7 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "crons": [
-    { "path": "/api/competitors/auto-sync", "schedule": "0 6 * * *" },
-    { "path": "/api/cron/daily-batch", "schedule": "0 7 * * *" }
+    { "path": "/api/outreach/followups", "schedule": "0 9 * * *" }
   ]
 }

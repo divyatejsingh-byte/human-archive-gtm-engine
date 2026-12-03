@@ -1,20 +1,43 @@
-import { csvCell } from "@/lib/csv";
 import { db } from "@/lib/db";
+import { buildExact15ColumnCsv } from "@/lib/ha-csv";
+import { serializeLead } from "@/lib/ha-serialize";
 
 export const dynamic = "force-dynamic";
 
-/** CSV of human-approved, not-yet-sent drafts (the "Approve Only" queue). */
-export async function GET() {
-  const rows = await db.draft.findMany({
-    where: { humanVerified: true, sentAt: null },
-    include: { company: { include: { contacts: true } } },
+/**
+ * 1-Click Export CSV & Google Sheets Ready Export with the EXACT 15 columns in EXACT order.
+ * Discloses shortfall cleanly in response headers if fewer than 50 valid leads exist.
+ */
+export async function GET(req: Request) {
+  const { searchParams } = new URL(req.url);
+  const runId = searchParams.get("runId");
+  const format = searchParams.get("format") === "sheets" ? "sheets" : "csv";
+
+  const rows = await db.lead.findMany({
+    where: runId ? { runId, humanDisqualified: false } : { humanDisqualified: false },
+    orderBy: [{ rank: "asc" }, { totalScore: "desc" }],
+    take: 50,
   });
-  const lines = ["company,domain,contact_name,contact_role,email,verification_status,subject,body"];
-  for (const d of rows) {
-    const c = d.company.contacts.find((x) => x.id === d.contactId) ?? d.company.contacts.find((x) => x.isPrimary);
-    lines.push([d.company.name, d.company.domain, c?.name, c?.role, c?.email, c?.verificationStatus, d.subject, d.body].map(csvCell).join(","));
-  }
-  return new Response("﻿" + lines.join("\r\n"), {
-    headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="approved-queue.csv"', "cache-control": "private, no-store" },
+
+  const csv = buildExact15ColumnCsv(rows.map(serializeLead));
+  const dateStr = new Date().toISOString().slice(0, 10);
+  const filename =
+    format === "sheets"
+      ? `human-archive-google-sheets-${dateStr}.csv`
+      : `human-archive-bd-ranked-${dateStr}.csv`;
+
+  const shortfallNote =
+    rows.length < 50
+      ? `Shortfall disclosed: ${rows.length} of 50 valid leads available (no leads fabricated).`
+      : "Complete 50-company ranked export.";
+
+  return new Response(csv, {
+    headers: {
+      "content-type": "text/csv; charset=utf-8",
+      "content-disposition": `attachment; filename="${filename}"`,
+      "x-lead-count": String(rows.length),
+      "x-shortfall-disclosure": shortfallNote,
+      "cache-control": "private, no-store",
+    },
   });
 }

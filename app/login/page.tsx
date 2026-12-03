@@ -41,11 +41,11 @@ export default function LoginPage() {
   }
 
   return (
-    <main data-step="icp" className="flex min-h-screen items-center justify-center bg-tint/60 px-4">
+    <main data-step="runner" className="flex min-h-screen items-center justify-center bg-tint/60 px-4">
       <div className="w-full max-w-sm">
-        <div className="mb-6 flex items-center justify-center gap-2">
-          <LogoMark size={30} />
-          <Wordmark />
+        <div className="mb-6 flex flex-col items-center justify-center gap-2.5 text-center">
+          <LogoMark size={36} />
+          <Wordmark showSubtitle className="items-center" />
         </div>
         <form onSubmit={submit} className="card space-y-4 p-7 shadow-lift">
           <div>

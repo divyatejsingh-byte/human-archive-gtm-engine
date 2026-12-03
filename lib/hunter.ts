@@ -1,227 +1,522 @@
-import { db, parseJSON } from "./db";
 import { assertCreditBudget, logCredit } from "./credits";
-import { getIcp, titleMatcher } from "./icp";
-import { isQuarantined, Verification } from "./types";
-import { strictMode } from "./strict";
+import { logApiRequest } from "./ha-telemetry";
+import { hasSerper, serperSearch } from "./serper";
 
 const BASE = "https://api.hunter.io/v2";
 
-const testMode = () => process.env.HUNTER_TEST_MODE === "true";
-const apiKey = () => (testMode() ? "test-api-key" : process.env.HUNTER_API_KEY || "");
-export const hunterMode = () => (testMode() ? "test" : process.env.HUNTER_API_KEY ? "live" : "mock");
-
-/** One Hunter call. Live calls are credit-capped and logged; test-mode calls are logged as 0-credit. */
-async function hunter<T>(path: string, params: Record<string, string>, domain: string): Promise<T> {
-  const live = hunterMode() === "live";
-  if (live) await assertCreditBudget();
-  const qs = new URLSearchParams(params);
-  const r = await fetch(`${BASE}${path}?${qs}`, { headers: { "X-API-KEY": apiKey() }, signal: AbortSignal.timeout(20000) }); // key in a header (not the URL) so it never lands in logs; a stalled call cannot hang the worker
-  if (!r.ok) throw new Error(`Hunter ${path} -> HTTP ${r.status}`);
-  await logCredit(path.slice(1), domain, !live);
-  return ((await r.json()) as { data: T }).data;
-}
-
-interface HunterEmail {
-  value: string;
-  first_name: string | null;
-  last_name: string | null;
-  position: string | null;
-  confidence: number;
-}
-interface Candidate {
-  name: string;
-  role: string | null;
+export interface NativeEmailHit {
   email: string;
-  confidence: number | null;
-  source: "hunter" | "hunter-finder" | "mock" | "manual";
+  localPart: string;
+  isGeneric: boolean;
+  sourceUrl: string;
+  method: "website" | "serper";
+  inferredName: string | null;
 }
 
-function hash(s: string) {
-  let h = 0;
-  for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return h;
-}
-function mockVerify(email: string): { status: Verification; score: number } {
-  const h = hash(email) % 10;
-  if (h === 7) return { status: "invalid", score: 12 };
-  if (h === 3) return { status: "accept_all", score: 71 };
-  if (h === 5) return { status: "unknown", score: 40 };
-  return { status: "valid", score: 88 + (h % 8) };
-}
-const patternEmail = (name: string, domain: string) => {
-  const [first, ...rest] = name.toLowerCase().trim().split(/\s+/);
-  return `${first.replace(/[^a-z]/g, "")}.${rest.join("").replace(/[^a-z]/g, "")}@${domain}`;
-};
+const GENERIC_ROLE_LOCAL_PARTS = new Set([
+  "info",
+  "contact",
+  "contactus",
+  "support",
+  "help",
+  "helpdesk",
+  "service",
+  "services",
+  "care",
+  "customercare",
+  "hello",
+  "hi",
+  "sales",
+  "enquiry",
+  "enquiries",
+  "inquiry",
+  "inquiries",
+  "booking",
+  "bookings",
+  "appointment",
+  "admin",
+  "office",
+  "mail",
+  "desk",
+  "reception",
+  "frontdesk",
+  "feedback",
+  "team",
+  "hr",
+  "jobs",
+  "careers",
+  "billing",
+  "accounts",
+  "orders",
+  "repair",
+  "repairs",
+  "workshop",
+  "clinic",
+  "lab",
+  "general",
+  "query",
+  "connect",
+  "reach",
+]);
 
-async function verify(email: string, domain: string, mock: boolean): Promise<{ status: Verification; score: number; cached: boolean }> {
-  // Credit dedupe: an email we've already verified (for any company) is never verified again.
-  const known = await db.contact.findFirst({ where: { email, verificationStatus: { in: ["valid", "accept_all", "invalid"] } } });
-  if (known) return { status: known.verificationStatus as Verification, score: known.confidence ?? 0, cached: true };
+const NOISE_LOCAL_PARTS = new Set([
+  "noreply",
+  "no-reply",
+  "donotreply",
+  "do-not-reply",
+  "mailer-daemon",
+  "postmaster",
+  "bounce",
+  "notifications",
+  "automated",
+  "webmaster",
+  "hostmaster",
+  "privacy",
+  "legal",
+  "abuse",
+  "dmca",
+  "gdpr",
+  "unsubscribe",
+  "test",
+  "demo",
+  "user",
+  "email",
+  "name",
+  "yourname",
+  "someone",
+]);
 
-  if (!mock) {
-    const d = await hunter<{ status: string; score: number }>("/email-verifier", { email }, domain);
-    const s = d.status;
-    const status: Verification =
-      s === "valid" ? "valid" : s === "accept_all" ? "accept_all" : s === "invalid" || s === "disposable" ? "invalid" : "unknown";
-    return { status, score: d.score ?? 0, cached: false };
+const NOISE_EMAIL_DOMAINS = new Set([
+  "example.com",
+  "example.org",
+  "example.net",
+  "test.com",
+  "domain.com",
+  "email.com",
+  "yoursite.com",
+  "yourdomain.com",
+  "wix.com",
+  "wixpress.com",
+  "wixstatic.com",
+  "sentry.io",
+  "squarespace.com",
+  "wordpress.com",
+  "wordpress.org",
+  "shopify.com",
+  "godaddy.com",
+  "cloudflare.com",
+  "google.com",
+  "gstatic.com",
+  "googleapis.com",
+  "w3.org",
+  "schema.org",
+  "gravatar.com",
+  "facebook.com",
+  "instagram.com",
+  "twitter.com",
+  "linkedin.com",
+  "youtube.com",
+  "whatsapp.com",
+  "justdial.com",
+  "indiamart.com",
+  "sulekha.com",
+]);
+
+const ASSET_EXTENSION_RE = /\.(png|jpe?g|gif|webp|svg|ico|css|js|woff2?|ttf|pdf|mp4|avif)$/i;
+
+const WEBMAIL_DOMAINS = new Set([
+  "gmail.com",
+  "yahoo.com",
+  "yahoo.co.in",
+  "outlook.com",
+  "hotmail.com",
+  "rediffmail.com",
+]);
+
+export function isGenericRoleEmail(email: string): boolean {
+  const local = (email.split("@")[0] || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  return GENERIC_ROLE_LOCAL_PARTS.has(local);
+}
+
+export function extractCleanEmailsFromText(text: string): string[] {
+  if (!text) return [];
+  const normalized = text
+    .replace(/mailto:/gi, " ")
+    .replace(/%20/gi, " ")
+    .replace(/&nbsp;|&lt;|&gt;|&quot;|&#64;/gi, (m) => (m.toLowerCase() === "&#64;" ? "@" : " "));
+
+  const matches = normalized.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,24}/g) ?? [];
+  const seen = new Set<string>();
+  const clean: string[] = [];
+
+  for (const raw of matches) {
+    const candidate = raw.toLowerCase().replace(/^[._-]+|[.,;:!?'"()[\]{}<>-]+$/g, "");
+    if (!candidate || candidate.length > 80 || candidate.includes("..")) continue;
+    const parts = candidate.split("@");
+    if (parts.length !== 2) continue;
+    const [local, host] = parts;
+    if (!local || !host || !host.includes(".")) continue;
+    if (ASSET_EXTENSION_RE.test(candidate)) continue;
+
+    const cleanLocal = local.replace(/[^a-z0-9-]/g, "");
+    if (
+      NOISE_LOCAL_PARTS.has(local) ||
+      NOISE_LOCAL_PARTS.has(cleanLocal) ||
+      local.startsWith("noreply") ||
+      local.startsWith("no-reply") ||
+      local.startsWith("donotreply") ||
+      local.startsWith("do-not-reply")
+    ) {
+      continue;
+    }
+
+    if (host.includes("wix")) continue;
+    if (local === "support" && host.includes("wix")) continue;
+
+    let isNoiseHost = NOISE_EMAIL_DOMAINS.has(host);
+    if (!isNoiseHost) {
+      for (const nd of NOISE_EMAIL_DOMAINS) {
+        if (host.endsWith(`.${nd}`)) {
+          isNoiseHost = true;
+          break;
+        }
+      }
+    }
+    if (isNoiseHost) continue;
+
+    if (!seen.has(candidate)) {
+      seen.add(candidate);
+      clean.push(candidate);
+    }
   }
-  await logCredit("email-verifier", domain, true);
-  return { ...mockVerify(email), cached: false };
+
+  return clean;
+}
+
+function inferNameFromLocalPart(localPart: string, isGeneric: boolean): string | null {
+  if (isGeneric) return null;
+  const cleaned = localPart.replace(/\d+/g, "").trim();
+  if (cleaned.replace(/[^a-z]/gi, "").length < 2) return null;
+  const tokens = localPart
+    .split(/[._-]+/)
+    .map((t) => t.replace(/[^a-z]/gi, ""))
+    .filter((t) => t.length >= 2);
+  if (tokens.length === 2) {
+    return tokens.map((t) => t[0].toUpperCase() + t.slice(1).toLowerCase()).join(" ");
+  }
+  return null;
+}
+
+function isPublicOriginSafe(urlStr: string): string | null {
+  try {
+    const u = new URL(urlStr.startsWith("http") ? urlStr : `https://${urlStr}`);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+    const h = u.hostname.toLowerCase();
+    if (
+      !h ||
+      h === "localhost" ||
+      h === "0.0.0.0" ||
+      h === "::1" ||
+      h.startsWith("127.") ||
+      h.startsWith("10.") ||
+      h.startsWith("192.168.") ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(h) ||
+      h.endsWith(".local")
+    ) {
+      return null;
+    }
+    return u.origin;
+  } catch {
+    return null;
+  }
+}
+
+function hostMatchesDomain(emailHost: string, domain: string | null | undefined): boolean {
+  if (!domain) return false;
+  const d = domain.toLowerCase();
+  const h = emailHost.toLowerCase();
+  return h === d || h.endsWith(`.${d}`);
+}
+
+function snippetMentionsCompany(text: string, companyName: string, domain: string | null | undefined): boolean {
+  const lower = text.toLowerCase();
+  if (domain && lower.includes(domain.toLowerCase())) return true;
+  const tokens = companyName
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]+/g, " ")
+    .split(/\s+/)
+    .filter((t) => t.length >= 3 && !["pvt", "ltd", "india", "services", "service", "center", "centre", "the", "and"].includes(t));
+  if (tokens.length === 0) return false;
+  const matched = tokens.filter((t) => lower.includes(t));
+  return matched.length >= Math.min(2, tokens.length) || (tokens[0].length >= 5 && lower.includes(tokens[0]));
 }
 
 /**
- * Discover + verify decision-maker contacts for one company.
- * Credit guards (all enforced here, server-side):
- *  - scraped leads need shortlisted AND icp_score >= the active pass_threshold; manually-qualified
- *    (fast-track custom entry) leads are human-approved and bypass the score gate
- *  - a domain is enriched at most once (hunterEnrichedAt); re-runs need { force: true }
- *  - emails already verified anywhere in the DB are reused, not re-verified
- * POC modes (from the company's pocEmail / pocName, set by Custom Entry):
- *  - pocEmail  -> email-verifier only
- *  - pocName   -> email-finder (+ verifier on the result)
- *  - neither   -> domain-search by target titles (+ email-finder for named leaders), then verifier
+ * 100% free, zero-credit native email discovery using Serper public search + direct website fetching.
+ * Never depends on Hunter credits; always preserves exact source URL provenance.
  */
-export async function enrichCompany(companyId: string, opts: { force?: boolean } = {}) {
-  const company = await db.company.findUniqueOrThrow({ where: { id: companyId }, include: { contacts: true } });
-  if (company.rejected) throw new Error("Hunter blocked: this lead was rejected. Restore it first (no credits were spent).");
-  const icp = await getIcp();
-  const score = company.icpScore ?? 0;
-  if (company.shortlistStatus !== "shortlisted" || (!company.manuallyQualified && score < icp.pass_threshold))
-    throw new Error(`Hunter blocked: ICP ${score} is below the pass threshold (${icp.pass_threshold}) or lead is not shortlisted`);
+export async function discoverPublicEmails(opts: {
+  domain?: string | null;
+  website?: string | null;
+  companyName: string;
+  decisionMakerNames?: string[];
+}): Promise<NativeEmailHit[]> {
+  const domain = opts.domain?.toLowerCase().replace(/^www\./, "") || null;
+  const rawHits: NativeEmailHit[] = [];
 
-  const poc = company.pocEmail || company.pocName ? { name: company.pocName, title: company.pocTitle, email: company.pocEmail?.toLowerCase() ?? null } : null;
-  // A POC entered after the domain was already enriched is still processed (one targeted call), nothing else is re-run.
-  const pocPending =
-    !!poc &&
-    !company.contacts.some((c) => (poc.email ? c.email.toLowerCase() === poc.email : c.name.toLowerCase() === (poc.name ?? "").toLowerCase()));
-  if (company.hunterEnrichedAt && !opts.force && !pocPending)
-    return { contacts: company.contacts.length, mode: "cached", skipped: true, notes: ["Domain already enriched; skipped (0 credits spent)"] };
+  const recordEmail = (email: string, sourceUrl: string, method: "website" | "serper") => {
+    const localPart = email.split("@")[0] || "";
+    const isGeneric = isGenericRoleEmail(email);
+    rawHits.push({
+      email,
+      localPart,
+      isGeneric,
+      sourceUrl,
+      method,
+      inferredName: inferNameFromLocalPart(localPart, isGeneric),
+    });
+  };
 
-  // Real-data mode: without a live Hunter key the mock path would invent first.last@domain addresses. Refuse instead.
-  if (strictMode() && hunterMode() !== "live")
-    throw new Error("Real-data mode: contact lookup needs a live HUNTER_API_KEY. Sample contacts are disabled because they would be made up.");
-  const match = titleMatcher(icp.target_poc_titles);
-  const leaders = parseJSON<{ name: string; title: string }[]>(company.leadership, []);
-
-  let mock = hunterMode() === "mock";
-  const cands: Candidate[] = [];
-  const notes: string[] = [];
-
-  if (poc?.email) {
-    // Known email: just verify it (below).
-    cands.push({ name: poc.name || poc.email.split("@")[0], role: poc.title, email: poc.email, confidence: null, source: "manual" });
-  } else if (poc?.name) {
-    const [first, ...rest] = poc.name.trim().split(/\s+/);
-    let email: string | null = null;
-    let conf: number | null = null;
-    if (!mock) {
-      try {
-        const f = await hunter<{ email: string | null; score: number }>(
-          "/email-finder",
-          { domain: company.domain, first_name: first, last_name: rest.join(" ") },
-          company.domain,
-        );
-        email = f.email;
-        conf = f.score;
-      } catch (e) {
-        if (testMode()) { notes.push(`Hunter test mode request failed (${(e as Error).message}); using mock data`); mock = true; }
-        else throw e;
-      }
+  // A. Targeted Serper public web search
+  if (hasSerper()) {
+    const queries: string[] = [];
+    if (domain) {
+      queries.push(`site:${domain} ("@" OR "email" OR "contact")`);
+      queries.push(`"${opts.companyName}" "@gmail.com" OR "@${domain}"`);
+    } else if (opts.companyName.trim()) {
+      queries.push(`"${opts.companyName}" ("@gmail.com" OR "email" OR "contact")`);
     }
-    if (mock) {
-      await logCredit("email-finder", company.domain, true);
-      email = patternEmail(poc.name, company.domain);
-    }
-    if (email) cands.push({ name: poc.name, role: poc.title, email, confidence: conf, source: mock ? "mock" : "hunter-finder" });
-    else notes.push(`email-finder found no address for ${poc.name}`);
-  } else if (!mock) {
-    try {
-      const data = await hunter<{ emails: HunterEmail[] }>(
-        "/domain-search",
-        { domain: company.domain, limit: "5", job_titles: icp.target_poc_titles.join(",") },
-        company.domain,
-      );
-      for (const e of data.emails ?? []) {
-        if (match(e.position) === 99) continue;
-        cands.push({
-          name: [e.first_name, e.last_name].filter(Boolean).join(" ") || e.value,
-          role: e.position,
-          email: e.value,
-          confidence: e.confidence,
-          source: "hunter",
-        });
-      }
-      // Target leaders named on the site but not returned with an email -> email-finder
-      for (const l of leaders) {
-        if (match(l.title) === 99) continue;
-        if (cands.some((c) => c.name.toLowerCase() === l.name.toLowerCase())) continue;
-        const [first, ...rest] = l.name.split(" ");
-        try {
-          const f = await hunter<{ email: string | null; score: number }>(
-            "/email-finder",
-            { domain: company.domain, first_name: first, last_name: rest.join(" ") },
-            company.domain,
-          );
-          if (f.email) cands.push({ name: l.name, role: l.title, email: f.email, confidence: f.score, source: "hunter-finder" });
-        } catch (e) {
-          notes.push(`email-finder failed for ${l.name}: ${(e as Error).message}`);
+
+    const serperBatches = await Promise.allSettled(
+      queries.map((q) => serperSearch(q, { num: 6, gl: "in" })),
+    );
+
+    for (const settled of serperBatches) {
+      if (settled.status !== "fulfilled") continue;
+      for (const r of settled.value) {
+        const combinedText = `${r.title} ${r.snippet}`;
+        const found = extractCleanEmailsFromText(combinedText);
+        if (found.length === 0) continue;
+        const mentionsCompany = snippetMentionsCompany(`${combinedText} ${r.link}`, opts.companyName, domain);
+
+        for (const email of found) {
+          const emailHost = email.split("@")[1] || "";
+          const onDomain = hostMatchesDomain(emailHost, domain);
+          const onWebmail = WEBMAIL_DOMAINS.has(emailHost);
+          if (onDomain || (onWebmail && mentionsCompany)) {
+            recordEmail(email, r.link, "serper");
+          }
         }
       }
-    } catch (e) {
-      if (testMode()) {
-        notes.push(`Hunter test mode request failed (${(e as Error).message}); using mock data`);
-        mock = true;
-      } else throw e;
     }
   }
 
-  if (mock && !poc) {
-    await logCredit("domain-search", company.domain, true);
-    const targets = leaders.filter((l) => match(l.title) !== 99);
-    for (const l of targets.length ? targets : leaders.slice(0, 1)) {
-      cands.push({ name: l.name, role: l.title, email: patternEmail(l.name, company.domain), confidence: null, source: "mock" });
+  // B. Direct website scraping (homepage, /contact, /about) with strict 4s timeout
+  const origin = opts.website
+    ? isPublicOriginSafe(opts.website)
+    : domain
+      ? isPublicOriginSafe(`https://${domain}`)
+      : null;
+
+  if (origin) {
+    const candidateUrls = Array.from(
+      new Set([
+        opts.website && isPublicOriginSafe(opts.website) ? opts.website : `${origin}/`,
+        `${origin}/contact`,
+        `${origin}/about`,
+      ]),
+    );
+
+    await Promise.allSettled(
+      candidateUrls.map(async (targetUrl) => {
+        try {
+          const r = await fetch(targetUrl, {
+            method: "GET",
+            headers: {
+              "User-Agent": "Mozilla/5.0 (compatible; HumanArchiveBD/1.0)",
+              Accept: "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8",
+            },
+            signal: AbortSignal.timeout(4000),
+          });
+          if (!r.ok) return;
+          const html = (await r.text()).slice(0, 250_000);
+          const emails = extractCleanEmailsFromText(html);
+          const finalUrl = r.url || targetUrl;
+          for (const email of emails) {
+            const emailHost = email.split("@")[1] || "";
+            if (!domain || hostMatchesDomain(emailHost, domain) || WEBMAIL_DOMAINS.has(emailHost)) {
+              recordEmail(email, finalUrl, "website");
+            }
+          }
+        } catch {
+          // Graceful 4s timeout / fetch error handling
+        }
+      }),
+    );
+  }
+
+  // C. Deduplicate (prefer "website" over "serper") and prioritize personal over generic
+  const byEmail = new Map<string, NativeEmailHit>();
+  for (const hit of rawHits) {
+    const existing = byEmail.get(hit.email);
+    if (!existing || (existing.method === "serper" && hit.method === "website")) {
+      byEmail.set(hit.email, hit);
     }
   }
 
-  if (!poc) cands.sort((a, b) => match(a.role) - match(b.role) || (b.confidence ?? 0) - (a.confidence ?? 0));
-  const top = cands.slice(0, 3);
+  const dmTokens = (opts.decisionMakerNames ?? [])
+    .flatMap((n) => n.toLowerCase().split(/\s+/))
+    .map((t) => t.replace(/[^a-z]/g, ""))
+    .filter((t) => t.length >= 3);
 
-  const verified = [];
-  for (const c of top) verified.push({ c, v: await verify(c.email, company.domain, mock) });
+  const rankTier = (hit: NativeEmailHit): number => {
+    const emailHost = hit.email.split("@")[1] || "";
+    const onDomain = hostMatchesDomain(emailHost, domain);
+    const localAlpha = hit.localPart.toLowerCase().replace(/[^a-z]/g, "");
+    const matchesDm = !hit.isGeneric && dmTokens.some((t) => localAlpha.includes(t));
 
-  let saved = 0;
-  if (poc) {
-    // Targeted POC: upsert alongside any existing contacts and make it primary if it is sendable.
-    for (const { c, v } of verified) {
-      const sendable = !isQuarantined(v.status);
-      const otherPrimary = await db.contact.count({ where: { companyId, isPrimary: true, email: { not: c.email } } });
-      const isPrimary = sendable || otherPrimary === 0;
-      if (isPrimary) await db.contact.updateMany({ where: { companyId, email: { not: c.email } }, data: { isPrimary: false } });
-      const data = { name: c.name, role: c.role, verificationStatus: v.status, confidence: v.score, source: c.source, isPrimary };
-      await db.contact.upsert({ where: { companyId_email: { companyId, email: c.email } }, create: { companyId, email: c.email, ...data }, update: data });
-      saved++;
-    }
-  } else {
-    // Primary = best-ranked contact that is NOT quarantined; else best-ranked overall (shown, but unsendable).
-    const bestIdx = verified.findIndex((x) => !isQuarantined(x.v.status));
-    const primaryIdx = bestIdx >= 0 ? bestIdx : 0;
-    // Replace the looked-up contacts only when this lookup found someone (an empty result must not wipe good contacts), keep any a person typed in,
-    // and do the swap in one transaction so a crash cannot leave the company with no contacts.
-    if (verified.length) {
-      await db.$transaction([
-        db.contact.deleteMany({ where: { companyId, source: { not: "manual" } } }),
-        ...verified.map(({ c, v }, i) =>
-          db.contact.upsert({
-            where: { companyId_email: { companyId, email: c.email } },
-            create: { companyId, name: c.name, role: c.role, email: c.email, verificationStatus: v.status, confidence: v.score, source: c.source, isPrimary: i === primaryIdx },
-            update: { name: c.name, role: c.role, verificationStatus: v.status, confidence: v.score, source: c.source, isPrimary: i === primaryIdx },
-          }),
-        ),
-      ]);
-      saved = verified.length;
+    if (!hit.isGeneric && matchesDm) return 0;
+    if (!hit.isGeneric && onDomain) return 1;
+    if (!hit.isGeneric) return 2;
+    if (onDomain) return 3;
+    return 4;
+  };
+
+  return Array.from(byEmail.values()).sort((a, b) => {
+    const tierDiff = rankTier(a) - rankTier(b);
+    if (tierDiff !== 0) return tierDiff;
+    if (a.method !== b.method) return a.method === "website" ? -1 : 1;
+    return a.email.localeCompare(b.email);
+  });
+}
+
+export const hunterMode = (): "live" | "test" | "off" =>
+  process.env.HUNTER_TEST_MODE === "true" ? "test" : process.env.HUNTER_API_KEY ? "live" : "off";
+
+const apiKey = () => (process.env.HUNTER_TEST_MODE === "true" ? "test-api-key" : process.env.HUNTER_API_KEY || "");
+
+export interface HunterContactResult {
+  name: string;
+  role: string | null;
+  email: string;
+  confidence: number;
+  linkedin: string | null;
+  verificationStatus: "valid" | "accept_all" | "unknown";
+  source: "hunter";
+}
+
+interface RawHunterEmail {
+  value?: string;
+  first_name?: string | null;
+  last_name?: string | null;
+  position?: string | null;
+  confidence?: number;
+  linkedin?: string | null;
+  verification?: { status?: string | null } | null;
+}
+
+/**
+ * Live Hunter.io Domain Search for real verified contacts at a business domain.
+ * Zero-hallucination rule: never invents or guesses pattern emails when Hunter is off or returns nothing.
+ */
+export async function hunterDomainSearch(domain: string, limit = 5): Promise<HunterContactResult[]> {
+  if (hunterMode() === "off" || !domain) return [];
+  if (hunterMode() === "live") {
+    try {
+      await assertCreditBudget();
+    } catch {
+      return [];
     }
   }
-  await db.company.update({ where: { id: companyId }, data: { hunterEnrichedAt: new Date() } });
-  if (!saved) notes.push("No decision-maker contacts found");
-  return { contacts: saved, mode: mock ? "mock" : hunterMode(), skipped: false, notes };
+
+  const qs = new URLSearchParams({ domain, limit: String(limit) });
+  const t0 = Date.now();
+  try {
+    const r = await fetch(`${BASE}/domain-search?${qs}`, {
+      headers: { "X-API-KEY": apiKey() },
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!r.ok) {
+      await logApiRequest({ provider: "hunter", operation: "domain-search", status: "failed", durationMs: Date.now() - t0, errorMessage: `Hunter HTTP ${r.status}` });
+      return [];
+    }
+    const isLive = hunterMode() === "live";
+    await logCredit("domain-search", domain, !isLive, "hunter", 1).catch(() => {});
+    await logApiRequest({ provider: "hunter", operation: "domain-search", status: "success", durationMs: Date.now() - t0, creditsUsed: isLive ? 1 : 0 });
+    const json = (await r.json()) as { data?: { emails?: RawHunterEmail[] } };
+    const emails = json.data?.emails ?? [];
+    const results: HunterContactResult[] = [];
+    for (const e of emails) {
+      if (!e.value) continue;
+      const fullName = [e.first_name, e.last_name].filter(Boolean).join(" ").trim();
+      const vStatus = e.verification?.status;
+      if (vStatus === "invalid" || vStatus === "disposable") continue;
+      results.push({
+        name: fullName || e.value.split("@")[0],
+        role: e.position ?? null,
+        email: e.value.toLowerCase(),
+        confidence: e.confidence ?? 0,
+        linkedin: e.linkedin ?? null,
+        verificationStatus: vStatus === "valid" ? "valid" : vStatus === "accept_all" ? "accept_all" : "unknown",
+        source: "hunter",
+      });
+    }
+    return results;
+  } catch (err) {
+    await logApiRequest({ provider: "hunter", operation: "domain-search", status: "failed", durationMs: Date.now() - t0, errorMessage: err });
+    return [];
+  }
+}
+
+/**
+ * Live Hunter.io Email Finder when we already found a real person's name on LinkedIn.
+ */
+export async function hunterEmailFinder(
+  domain: string,
+  fullName: string,
+): Promise<{ email: string; confidence: number; verificationStatus: "valid" | "accept_all" | "unknown" } | null> {
+  if (hunterMode() === "off" || !domain || !fullName.trim()) return null;
+  if (hunterMode() === "live") {
+    try {
+      await assertCreditBudget();
+    } catch {
+      return null;
+    }
+  }
+
+  const parts = fullName.trim().split(/\s+/);
+  if (parts.length < 2) return null;
+  const first_name = parts[0];
+  const last_name = parts.slice(1).join(" ");
+
+  const qs = new URLSearchParams({ domain, first_name, last_name });
+  const t0 = Date.now();
+  try {
+    const r = await fetch(`${BASE}/email-finder?${qs}`, {
+      headers: { "X-API-KEY": apiKey() },
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!r.ok) {
+      await logApiRequest({ provider: "hunter", operation: "email-finder", status: "failed", durationMs: Date.now() - t0, errorMessage: `Hunter HTTP ${r.status}` });
+      return null;
+    }
+    const isLive = hunterMode() === "live";
+    await logCredit("email-finder", domain, !isLive, "hunter", 1).catch(() => {});
+    await logApiRequest({ provider: "hunter", operation: "email-finder", status: "success", durationMs: Date.now() - t0, creditsUsed: isLive ? 1 : 0 });
+    const json = (await r.json()) as {
+      data?: { email?: string | null; score?: number; verification?: { status?: string | null } };
+    };
+    const email = json.data?.email;
+    if (!email) return null;
+    const vStatus = json.data?.verification?.status;
+    if (vStatus === "invalid" || vStatus === "disposable") return null;
+    return {
+      email: email.toLowerCase(),
+      confidence: json.data?.score ?? 0,
+      verificationStatus: vStatus === "valid" ? "valid" : vStatus === "accept_all" ? "accept_all" : "unknown",
+    };
+  } catch (err) {
+    await logApiRequest({ provider: "hunter", operation: "email-finder", status: "failed", durationMs: Date.now() - t0, errorMessage: err });
+    return null;
+  }
 }

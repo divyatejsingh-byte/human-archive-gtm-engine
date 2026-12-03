@@ -1,139 +1,646 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import type { Company } from "@/lib/ui-types";
-import AddCompanyModal from "./AddCompanyModal";
-import CompetitorTab from "./CompetitorTab";
-import ConfigTab from "./ConfigTab";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { DEFAULT_APP_SETTINGS } from "@/config/human-archive";
+import type {
+  AnalyticsSummary,
+  ApiUsageReport,
+  AppSettingsRecord,
+  DiscoveryRunRecord,
+  IntegrationHealthItem,
+  LearnedRuleRecord,
+  LeadRecord,
+  RejectedLeadRecord,
+  SimulatedReplyResult,
+} from "@/lib/ha-types";
+import AnalyticsStep from "./AnalyticsStep";
 import { DemoContext } from "./demo-context";
-import EventsTab from "./EventsTab";
+import DiscoveryRunnerStep, {
+  INITIAL_PIPELINE_STEPS,
+  type AgentRunParams,
+  type PipelineStepProgress,
+} from "./DiscoveryRunnerStep";
+import FollowUpManagerStep from "./FollowUpManagerStep";
 import Frame from "./Frame";
-import { DEFAULT_VIEW, IcpContext, type IcpView } from "./icp-context";
-import OutreachStep from "./OutreachStep";
-import Overview from "./Overview";
-import PartnersTab from "./PartnersTab";
-import PipelineStep from "./PipelineStep";
-import SectorPage from "./SectorPage";
+import LeadDetailPanel, { type LeadDetailTab } from "./LeadDetailPanel";
+import OutreachCadenceStep from "./OutreachCadenceStep";
+import OverviewStep from "./OverviewStep";
+import RankedPipelineStep from "./RankedPipelineStep";
+import RunHistoryStep from "./RunHistoryStep";
+import SettingsStep from "./SettingsStep";
 import type { StepId } from "./steps";
-import type { OnMark, MarkAction } from "./StageControls";
 import type { ApiStatus, Mode } from "./TopBar";
+import VerificationCentreStep from "./VerificationCentreStep";
 
-/** A company picked in the pipeline to invite to an event or introduce to a partner. */
-interface Focus { kind: "event" | "partner"; company: Company }
+const EMPTY_ANALYTICS: AnalyticsSummary = {
+  discovered: 0,
+  duplicatesRemoved: 0,
+  qualified: 0,
+  disqualified: 0,
+  verifiedBusinesses: 0,
+  verifiedDecisionMakers: 0,
+  verifiedEmails: 0,
+  highConfidenceLeads: 0,
+  outreachReadyLeads: 0,
+  messagesSent: 0,
+  messagesFailed: 0,
+  repliesReceived: 0,
+  interestedProspects: 0,
+  followUpsScheduled: 0,
+  needsHumanIntervention: 0,
+  funnel: [],
+};
 
-/**
- * The Live Workspace: the real database, real scraped companies, events, competitors and drafts.
- * Nothing from the demo dataset is imported or rendered here (DemoContext is always false).
- */
-export default function LiveWorkspace({ step, setStep, onMode, me, onSignOut }: { step: StepId; setStep: (s: StepId) => void; onMode: (m: Mode) => void; me: string | null; onSignOut: () => void }) {
-  const [companies, setCompanies] = useState<Company[]>([]);
+export default function LiveWorkspace({
+  step,
+  setStep,
+  onMode,
+  onLanding,
+  me,
+  onSignOut,
+}: {
+  step: StepId;
+  setStep: (s: StepId) => void;
+  onMode: (m: Mode) => void;
+  onLanding?: () => void;
+  me: string | null;
+  onSignOut: () => void;
+}) {
+  const [leads, setLeads] = useState<LeadRecord[]>([]);
+  const [rejectedLeads, setRejectedLeads] = useState<RejectedLeadRecord[]>([]);
+  const [runs, setRuns] = useState<DiscoveryRunRecord[]>([]);
+  const [settings, setSettings] = useState<AppSettingsRecord>({ ...DEFAULT_APP_SETTINGS });
+  const [analytics, setAnalytics] = useState<AnalyticsSummary>(EMPTY_ANALYTICS);
   const [status, setStatus] = useState<ApiStatus | null>(null);
+  const [telemetry, setTelemetry] = useState<ApiUsageReport | null>(null);
+  const [health, setHealth] = useState<IntegrationHealthItem[]>([]);
+  const [learnedRules, setLearnedRules] = useState<LearnedRuleRecord[]>([]);
+  const [busyRuleId, setBusyRuleId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
+  const [inspectedLeadId, setInspectedLeadId] = useState<string | null>(null);
+  const [inspectedTab, setInspectedTab] = useState<LeadDetailTab>("intel");
+  const [activeRunId, setActiveRunId] = useState<string | null>(null);
+  const [simulatedReplies, setSimulatedReplies] = useState<Record<string, SimulatedReplyResult>>({});
+  const [running, setRunning] = useState(false);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [pipelineSteps, setPipelineSteps] = useState<PipelineStepProgress[]>(INITIAL_PIPELINE_STEPS);
   const [toast, setToast] = useState<{ msg: string; err?: boolean } | null>(null);
-  const [showAdd, setShowAdd] = useState(false);
-  const [focus, setFocus] = useState<Focus | null>(null);
-  const [competitorNames, setCompetitorNames] = useState<string[]>([]);
-  const [sectorKey, setSectorKey] = useState<string | null>(null);
-  const [sectorMeta, setSectorMeta] = useState<{ baseline: { min_revenue_usd_m: number; min_employees: number; country: string }; serper: boolean; maxPerSearch: number } | null>(null);
-  const [icp, setIcp] = useState<IcpView>(DEFAULT_VIEW);
 
-  useEffect(() => { if (!toast) return; const id = setTimeout(() => setToast(null), 7000); return () => clearTimeout(id); }, [toast]);
-
-  const loadIcp = useCallback(async () => {
-    try {
-      const r = await fetch("/api/icp-config", { cache: "no-store" });
-      if (!r.ok) return;
-      const { config } = await r.json();
-      setIcp({ criteria: config.criteria, scoringCriteria: (config.qualification_metrics as unknown[]).length, threshold: config.pass_threshold, industries: (config.target_verticals as { key: string; label: string; industry_context_prompt?: string }[]).filter((v) => v.key !== "other").map((v) => ({ key: v.key, label: v.label, blurb: (v.industry_context_prompt ?? "").split(/(?<=[.!?])\s/)[0] ?? "" })) });
-    } catch { /* keep the previous values */ }
-  }, []);
-  const load = useCallback(async () => {
-    const r = await fetch("/api/companies", { cache: "no-store" });
-    if (r.status === 401) { window.location.href = "/login"; return; }
-    if (r.ok) setCompanies((await r.json()).companies);
-  }, []);
   useEffect(() => {
-    loadIcp();
-    load().catch(() => {});
-    fetch("/api/status").then((r) => (r.status === 401 ? null : r.json())).then((j) => j && setStatus(j)).catch(() => {});
-    fetch("/api/competitors", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((j) => j?.competitors && setCompetitorNames((j.competitors as { name: string }[]).map((c) => c.name))).catch(() => {});
-    const t = setInterval(() => { if (document.visibilityState === "visible") load().catch(() => {}); }, 10000);
-    return () => clearInterval(t);
-  }, [loadIcp, load]);
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 7000);
+    return () => clearTimeout(t);
+  }, [toast]);
 
-  async function call(label: string, url: string, init?: RequestInit): Promise<{ ok: boolean; data: any }> {
-    setBusy(label);
+  const loadAll = useCallback(async (runIdOverride?: string | null) => {
     try {
-      const r = await fetch(url, init);
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) setToast({ msg: data.error || `Failed (${r.status})`, err: true });
-      return { ok: r.ok, data };
-    } catch (e) { setToast({ msg: (e as Error).message, err: true }); return { ok: false, data: {} }; } finally { setBusy(null); }
-  }
-  const post = (label: string, url: string, payload: unknown) => call(label, url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
+      const targetRunId = runIdOverride === undefined ? activeRunId : runIdOverride;
+      const qs = targetRunId ? `?runId=${encodeURIComponent(targetRunId)}` : "";
+      const [lr, sr, tr, hr] = await Promise.all([
+        fetch(`/api/leads${qs}`, { cache: "no-store" }),
+        fetch("/api/status", { cache: "no-store" }),
+        fetch(`/api/telemetry${qs}`, { cache: "no-store" }),
+        fetch("/api/health", { cache: "no-store" }),
+      ]);
+      if (lr.status === 401) {
+        window.location.href = "/login";
+        return;
+      }
+      if (lr.ok) {
+        const data = await lr.json();
+        setLeads(data.leads ?? []);
+        setRejectedLeads(data.rejectedLeads ?? []);
+        setRuns(data.runs ?? []);
+        if (data.settings) setSettings(data.settings);
+        if (data.analytics) setAnalytics(data.analytics);
+        if (data.learnedRules) setLearnedRules(data.learnedRules);
+      }
+      if (sr.ok) {
+        setStatus(await sr.json());
+      }
+      if (tr.ok) {
+        setTelemetry(await tr.json());
+      }
+      if (hr.ok) {
+        const hj = await hr.json();
+        setHealth(hj.integrations ?? []);
+      }
+    } catch {
+      // keep previous state
+    }
+  }, [activeRunId]);
 
-  const actions = {
-    runPipeline: async () => { const r = await post("pipeline", "/api/pipeline", {}); if (r.ok) { setToast({ msg: `Pipeline finished (${(r.data.results as { log: string[] }[]).flatMap((x) => x.log).length} steps)` }); await load(); } },
-    addToQueue: async () => {
-      const txt = window.prompt("Domains to queue (comma, space or newline separated). Duplicates and already-processed domains are skipped:");
-      if (!txt) return;
-      const r = await post("enqueue", "/api/queue", { domains: txt });
-      if (r.ok) { setToast({ msg: `Queued ${r.data.added.length}; skipped ${r.data.skipped.length}` }); await load(); }
-    },
-    runBatch: async () => { const r = await call("batch", "/api/cron/daily-batch?full=1", { method: "POST" }); if (r.ok) { setToast({ msg: `Batch run: ${r.data.job.processed} processed, ${r.data.job.failed} failed, ${r.data.queued} still queued` }); await load(); } },
-    stepBatch: async () => { const r = await call("step", "/api/cron/daily-batch?chunk=1&wait=1", { method: "POST" }); if (r.ok) { setToast({ msg: `Step done: ${r.data.job.processed} processed so far today, ${r.data.queued} still waiting${r.data.hasMore ? ". Press again for the next ones." : "."}` }); await load(); } },
-    seed: status?.strict ? undefined : async () => { const r = await post("seed", "/api/seed", {}); if (r.ok) { setToast({ msg: `Seeded ${r.data.seeded} sample companies` }); await load(); } },
-    add: () => setShowAdd(true),
-  };
-  const onMark: OnMark = async (companyId, action: MarkAction, payload) => {
-    const r = await post("stage", "/api/leads/stage", { companyId, action, ...payload });
-    if (r.ok) { setToast({ msg: action === "contacted" ? "Marked as contacted." : action === "converted" ? "Marked as converted." : "Conversion undone." }); await load(); }
-    return r.ok;
+  useEffect(() => {
+    void loadAll();
+  }, [loadAll]);
+
+  const updateStepState = (index: number, patch: Partial<PipelineStepProgress>) => {
+    setPipelineSteps((prev) => prev.map((s) => (s.index === index ? { ...s, ...patch } : s)));
   };
 
-  const toOutreach = (c: Company) => { setSelectedId(c.id); setStep("outreach"); };
-  const toEvents = (c: Company) => { setFocus({ kind: "event", company: c }); setStep("events"); };
-  const toPartners = (c: Company) => { setFocus({ kind: "partner", company: c }); setStep("partners"); };
+  const openLeadWithTab = (lead: LeadRecord, tab: LeadDetailTab = "intel") => {
+    setInspectedTab(tab);
+    setInspectedLeadId(lead.id);
+  };
+
+  const handleRunAgent = async (params: AgentRunParams) => {
+    setRunning(true);
+    setPipelineSteps(INITIAL_PIPELINE_STEPS.map((s) => ({ ...s, status: "Pending", detail: undefined })));
+
+    const postStep = async (payload: Record<string, unknown>) => {
+      const r = await fetch("/api/agent/run", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || `Step failed (${r.status})`);
+      return j;
+    };
+
+    try {
+      updateStepState(1, { status: "Running", detail: "Searching Google Maps and public listings..." });
+      const s1 = await postStep({ action: "discover", ...params });
+      const runId = s1.runId as string;
+      setActiveRunId(runId);
+      setLeads(s1.leads ?? []);
+      setRejectedLeads(s1.rejectedLeads ?? []);
+      updateStepState(1, {
+        status: s1.partialErrors?.length ? "Partially Completed" : "Completed",
+        detail: `${s1.discoveredCount} businesses found (${s1.duplicatesRemoved ?? 0} duplicates skipped)`,
+      });
+
+      updateStepState(2, { status: "Running", detail: "Checking what kind of work each business does..." });
+      const s2 = await postStep({ action: "score", runId });
+      setLeads(s2.leads ?? []);
+      if (s2.rejectedLeads) setRejectedLeads(s2.rejectedLeads);
+      updateStepState(2, {
+        status: s2.partialErrors?.length ? "Partially Completed" : "Completed",
+        detail: `${s2.qualifiedCount ?? 0} of ${s2.scoredCount} look like a good match`,
+      });
+
+      updateStepState(3, { status: "Running", detail: "Finding the right person to contact..." });
+      const s3 = await postStep({ action: "enrich", runId });
+      setLeads(s3.leads ?? []);
+      if (s3.rejectedLeads) setRejectedLeads(s3.rejectedLeads);
+      updateStepState(3, {
+        status: s3.partialErrors?.length ? "Partially Completed" : "Completed",
+        detail: `Found ${s3.withVerifiedPrimary} primary contacts`,
+      });
+
+      updateStepState(4, { status: "Running", detail: "Preparing plain-language messages..." });
+      const s4 = await postStep({ action: "draft", runId });
+      setLeads(s4.leads ?? []);
+      updateStepState(4, {
+        status: s4.partialErrors?.length ? "Partially Completed" : "Completed",
+        detail: `Prepared drafts for ${s4.draftedCount} businesses`,
+      });
+
+      updateStepState(5, { status: "Running", detail: "Getting your list ready..." });
+      const s5 = await postStep({ action: "queue", runId });
+      setLeads(s5.leads ?? []);
+      updateStepState(5, { status: "Completed", detail: `${s5.queuedCount} businesses ready` });
+
+      setToast({ msg: `Done — found ${s5.queuedCount} real businesses ready to review.` });
+      await loadAll(runId);
+    } catch (err) {
+      const rawMsg = (err as Error).message;
+      const friendlyMsg = rawMsg.includes("SERPER_API_KEY")
+        ? "Google search key isn't configured yet. Switch to Sample Data above to explore pre-checked businesses."
+        : rawMsg;
+      setPipelineSteps((prev) =>
+        prev.map((s) => (s.status === "Running" ? { ...s, status: "Failed", detail: friendlyMsg.slice(0, 90) } : s)),
+      );
+      setToast({ msg: friendlyMsg, err: true });
+      await loadAll();
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const handleRetryStage = async (stageKey: "score" | "enrich" | "draft" | "queue", explicitRunId?: string) => {
+    const targetRunId = explicitRunId || activeRunId || runs[0]?.id;
+    if (!targetRunId) {
+      setToast({ msg: "No run selected to retry.", err: true });
+      return;
+    }
+    const idxMap: Record<typeof stageKey, number> = { score: 2, enrich: 3, draft: 4, queue: 5 };
+    setRunning(true);
+    updateStepState(idxMap[stageKey], { status: "Running", detail: "Retrying stage..." });
+    try {
+      const r = await fetch("/api/agent/run", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: stageKey, runId: targetRunId, isRetry: true }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || `Retry failed (${r.status})`);
+      if (j.leads) setLeads(j.leads);
+      if (j.rejectedLeads) setRejectedLeads(j.rejectedLeads);
+      updateStepState(idxMap[stageKey], {
+        status: j.partialErrors?.length ? "Partially Completed" : "Completed",
+        detail: `Retry completed`,
+      });
+      setToast({ msg: `Retried "${stageKey}" stage on run ${targetRunId.slice(0, 8)}… cleanly.` });
+      await loadAll(targetRunId);
+    } catch (err) {
+      updateStepState(idxMap[stageKey], { status: "Failed", detail: (err as Error).message.slice(0, 90) });
+      setToast({ msg: (err as Error).message, err: true });
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const handleTestIntegration = async (provider: IntegrationHealthItem["provider"]) => {
+    const r = await fetch("/api/health", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ provider }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (j.integrations) setHealth(j.integrations);
+    setToast({
+      msg: j.ok ? `${provider} connectivity verified.` : `${provider} check failed: ${j.error || "Not configured"}`,
+      err: !j.ok,
+    });
+    await loadAll();
+  };
+
+  const handleToggleRule = async (ruleId: string, nextActive: boolean) => {
+    setBusyRuleId(ruleId);
+    try {
+      const r = await fetch("/api/learned-rules", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id: ruleId, active: nextActive }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        setToast({ msg: j.error || "Could not update learned rule", err: true });
+        return;
+      }
+      if (j.rules) setLearnedRules(j.rules);
+      setToast({ msg: nextActive ? "Learned rule turned on." : "Learned rule paused." });
+    } finally {
+      setBusyRuleId(null);
+    }
+  };
+
+  const patchLead = async (leadId: string, body: Record<string, unknown>, successMsg?: string) => {
+    setBusyAction("patch");
+    try {
+      const r = await fetch(`/api/leads/${leadId}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        setToast({ msg: j.error || "Update failed", err: true });
+        return;
+      }
+      setLeads((prev) => prev.map((l) => (l.id === leadId ? j.lead : l)));
+      if (successMsg) setToast({ msg: successMsg });
+      await loadAll();
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleSendEmail = async (leadId: string, subject: string, body: string) => {
+    setBusyAction("email");
+    try {
+      const r = await fetch("/api/outreach/email", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ leadId, step: 0, customSubject: subject, customBody: body }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        setToast({ msg: j.error || "Email dispatch failed", err: true });
+        return;
+      }
+      setLeads((prev) => prev.map((l) => (l.id === leadId ? j.lead : l)));
+      setToast({
+        msg: j.safeDemo
+          ? `Safe Demo Mode (${j.mode}): Email routed to ${j.actualTo} — Intended for ${j.intendedFor}.`
+          : `Email sent (${j.mode}) to ${j.actualTo}.`,
+      });
+      await loadAll();
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleSendLinkedinDm = async (leadId: string, message: string) => {
+    setBusyAction("linkedin");
+    try {
+      const r = await fetch("/api/outreach/linkedin", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ leadId, message }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        setToast({ msg: j.error || "LinkedIn DM dispatch failed", err: true });
+        return;
+      }
+      setLeads((prev) => prev.map((l) => (l.id === leadId ? j.lead : l)));
+      setToast({ msg: j.note || "LinkedIn DM logged." });
+      await loadAll();
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleSendFollowUp = async (leadId: string, fStep: 1 | 2) => {
+    setBusyAction(fStep === 1 ? "f1" : "f2");
+    try {
+      const r = await fetch("/api/outreach/followups", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ leadId, forceStep: fStep }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        setToast({ msg: j.error || "Follow-up dispatch failed", err: true });
+        return;
+      }
+      if (j.lead) setLeads((prev) => prev.map((l) => (l.id === leadId ? j.lead : l)));
+      setToast({ msg: `Follow-up #${fStep} dispatched via Safe Mode.` });
+      await loadAll();
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleRunDueFollowUps = async () => {
+    setBusyAction("followups");
+    try {
+      const r = await fetch("/api/outreach/followups", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        setToast({ msg: j.error || "Follow-up runner failed", err: true });
+        return;
+      }
+      setToast({ msg: `Follow-up runner complete: ${j.processed} sent, ${j.skipped} skipped.` });
+      await loadAll();
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleSimulateReply = async (leadId: string, replyOption: string) => {
+    setBusyAction("simreply");
+    try {
+      const r = await fetch("/api/outreach/simulate-reply", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ leadId, replyOption }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        setToast({ msg: j.error || "Simulate reply failed", err: true });
+        return;
+      }
+      if (j.lead) setLeads((prev) => prev.map((l) => (l.id === leadId ? j.lead : l)));
+      if (j.result) setSimulatedReplies((prev) => ({ ...prev, [leadId]: j.result }));
+      setSelectedId(leadId);
+      setToast({ msg: `${j.result?.intentLabel} — ${j.result?.cadenceStatusLabel}.` });
+      await loadAll();
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleSaveSettings = async (next: Partial<AppSettingsRecord>) => {
+    const r = await fetch("/api/settings", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(next),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      setToast({ msg: j.error || "Failed to save settings", err: true });
+      return;
+    }
+    setSettings(j.settings);
+    setToast({ msg: "Platform settings saved." });
+  };
+
+  const inspectedLead = useMemo(() => leads.find((l) => l.id === inspectedLeadId) ?? null, [leads, inspectedLeadId]);
+  const checkedCount = leads.filter((l) => l.checkedByYou).length;
+  const sentCount = leads.filter((l) => !!l.emailSentAt || !!l.linkedinDmSentAt).length;
+  const verificationAlertCount = leads.filter(
+    (l) => l.confidenceLevel === "Low" || (l.privacyFlags.length > 0 && !l.humanConfirmedBusiness),
+  ).length;
+  const followUpCount = leads.filter((l) => l.cadenceStatus === "active").length;
+  const totalDupes = activeRunId
+    ? runs.find((r) => r.id === activeRunId)?.duplicatesRemoved ?? 0
+    : runs.reduce((a, r) => a + r.duplicatesRemoved, 0);
 
   return (
     <DemoContext.Provider value={{ demo: false }}>
-      <IcpContext.Provider value={icp}>
-        <Frame mode="live" onMode={onMode} status={status} me={me} onSignOut={onSignOut} step={step} onStep={setStep} toast={toast} onDismissToast={() => setToast(null)}>
-          {focus && (step === "events" || step === "partners") && focus.kind === (step === "events" ? "event" : "partner") && (
-            <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-6 pt-5 text-[13px] sm:px-8">
-              <span className="text-slate-600">{focus.kind === "event" ? "Inviting" : "Introducing"} <b className="font-medium text-ink">{focus.company.name}</b> {focus.kind === "event" ? "to an event: pick one below." : "to a partner: pick one below."}</span>
-              <button onClick={() => setFocus(null)} className="text-slate-500 underline">Clear</button>
-            </div>
-          )}
-
-          {step === "overview" && <Overview companies={companies} demo={false} onStep={setStep} />}
-          {step === "icp" && <ConfigTab onRequalified={load} onSaved={loadIcp} setToast={setToast} />}
-          {step === "market" && (sectorKey && sectorMeta ? (
-            <SectorPage nicheKey={sectorKey} baseline={sectorMeta.baseline} serper={sectorMeta.serper} maxPerSearch={sectorMeta.maxPerSearch} onBack={() => setSectorKey(null)} onChanged={load} setToast={setToast}
-              onOpenCompany={(id) => { setSelectedId(id); setStep("outreach"); }} />
-          ) : (
-            <CompetitorTab setToast={setToast}
-              onOpenSector={async (key) => {
-                try {
-                  if (!sectorMeta) { const r = await fetch("/api/sectors"); if (!r.ok) throw new Error("not ok"); const d = await r.json(); setSectorMeta({ baseline: d.baseline, serper: d.serper, maxPerSearch: d.maxPerSearch }); }
-                  setSectorKey(key);
-                } catch { setToast({ msg: "Could not open that industry just now. Please try again.", err: true }); }
-              }}
-              onFilterVertical={() => setStep("pipeline")} />
-          ))}
-          {step === "pipeline" && <PipelineStep companies={companies} demo={false} busy={busy} actions={actions} onDraft={toOutreach} onEvent={toEvents} onPartner={toPartners} onMark={onMark} onChanged={load} setToast={setToast} onOpenSettings={() => setStep("icp")} />}
-          {step === "outreach" && <OutreachStep companies={companies} selectedId={selectedId} onSelect={setSelectedId} demo={false} post={post} call={call} reload={load} setToast={setToast} competitorNames={competitorNames} onGoPipeline={() => setStep("pipeline")} />}
-          {step === "events" && <EventsTab setToast={setToast} onQueued={load} />}
-          {step === "partners" && <PartnersTab setToast={setToast} />}
-        </Frame>
-        {showAdd && (
-          <AddCompanyModal
-            onClose={() => setShowAdd(false)}
-            onDone={async (msg, id) => { setShowAdd(false); setToast({ msg }); await load(); if (id) { setSelectedId(id); setStep("outreach"); } }}
+      <Frame
+        mode="live"
+        onMode={onMode}
+        onLanding={onLanding}
+        status={status}
+        me={me}
+        onSignOut={onSignOut}
+        step={step}
+        onStep={setStep}
+        leadCount={leads.length}
+        verificationAlertCount={verificationAlertCount}
+        followUpCount={followUpCount}
+        checkedCount={checkedCount}
+        sentCount={sentCount}
+        toast={toast}
+        onDismissToast={() => setToast(null)}
+      >
+        {step === "overview" && (
+          <OverviewStep
+            demo={false}
+            leads={leads}
+            runs={runs}
+            analytics={analytics}
+            onGoStep={setStep}
+            onSelectLead={openLeadWithTab}
+            onOpenOutreach={(lead) => {
+              setSelectedId(lead.id);
+              setStep("outreach");
+            }}
+            onMarkContacted={(lead) =>
+              patchLead(lead.id, { pipelineStage: "contacted", editReason: "Marked contacted from Monday Action List" }, `Marked ${lead.companyName} as contacted.`)
+            }
+            onTogglePriorityList={(lead, next) =>
+              patchLead(lead.id, { inPriorityList: next, editReason: "Priority list toggle from Monday Action List" }, next ? `Added ${lead.companyName} to Priority List.` : `Removed ${lead.companyName} from Priority List.`)
+            }
           />
         )}
-      </IcpContext.Provider>
+
+        {step === "runner" && (
+          <DiscoveryRunnerStep
+            demo={false}
+            settings={settings}
+            leads={leads}
+            runs={runs}
+            running={running}
+            steps={pipelineSteps}
+            onRunAgent={handleRunAgent}
+            onRetryStage={handleRetryStage}
+            onOpenPipeline={() => setStep("leads")}
+            onOpenOutreach={() => setStep("outreach")}
+            onSwitchToDemo={() => onMode("demo")}
+            onExportCsv={() => {
+              window.location.href = activeRunId ? `/api/export?runId=${encodeURIComponent(activeRunId)}` : "/api/export";
+            }}
+          />
+        )}
+
+        {step === "leads" && (
+          <RankedPipelineStep
+            leads={leads}
+            rejectedLeads={rejectedLeads}
+            settings={settings}
+            onToggleChecked={(lead, next) => patchLead(lead.id, { checkedByYou: next, editReason: "Audit toggle in Lead Intelligence" })}
+            onSaveEditedByHand={(lead, note) => patchLead(lead.id, { editedByHand: note, editReason: "Manual table audit note" }, `Updated audit note for ${lead.companyName}.`)}
+            onExportCsv={() => {
+              window.location.href = `/api/export?format=csv${activeRunId ? `&runId=${encodeURIComponent(activeRunId)}` : ""}`;
+            }}
+            onExportSheets={() => {
+              window.location.href = `/api/export?format=sheets${activeRunId ? `&runId=${encodeURIComponent(activeRunId)}` : ""}`;
+            }}
+            onInspectLead={(l) => openLeadWithTab(l, "intel")}
+            onOpenOutreach={(lead) => {
+              setSelectedId(lead.id);
+              setStep("outreach");
+            }}
+            onOpenSettings={() => setStep("settings")}
+            onGoRunner={() => setStep("runner")}
+          />
+        )}
+
+        {step === "outreach" && (
+          <OutreachCadenceStep
+            demo={false}
+            leads={leads}
+            settings={settings}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+            status={status}
+            busyAction={busyAction}
+            simulatedReplies={simulatedReplies}
+            onSaveDraft={(id, subject, body) =>
+              patchLead(id, { outreachSubject: subject, openingOutreach: body, editReason: "Edited message text" }, "Saved changes to message.")
+            }
+            onSendEmail={handleSendEmail}
+            onSendLinkedinDm={handleSendLinkedinDm}
+            onSendFollowUp={handleSendFollowUp}
+            onRunDueFollowUps={handleRunDueFollowUps}
+            onMarkContacted={(lead) =>
+              patchLead(lead.id, { pipelineStage: "contacted", editReason: "Marked contacted manually" }, `Marked ${lead.companyName} as contacted.`)
+            }
+            onMarkReplied={(id) => patchLead(id, { cadenceStatus: "replied", editReason: "Marked replied manually" }, "Marked as replied — follow-ups stopped.")}
+            onSimulateReply={handleSimulateReply}
+            onInspectLead={(l) => openLeadWithTab(l, "intel")}
+            onNotify={(msg, err) => setToast({ msg, err })}
+            onGoPipeline={() => setStep("leads")}
+          />
+        )}
+
+        {step === "followups" && (
+          <FollowUpManagerStep
+            leads={leads}
+            settings={settings}
+            busyAction={busyAction}
+            simulatedReplies={simulatedReplies}
+            onSendFollowUp={handleSendFollowUp}
+            onRunDueFollowUps={handleRunDueFollowUps}
+            onSimulateReply={handleSimulateReply}
+            onStopCadence={(id) => patchLead(id, { cadenceStatus: "stopped", editReason: "Manually stopped follow-up cadence" }, "Follow-up sequence stopped.")}
+            onOpenOutreach={(l) => {
+              setSelectedId(l.id);
+              setStep("outreach");
+            }}
+          />
+        )}
+
+        {step === "verification" && (
+          <VerificationCentreStep
+            leads={leads}
+            learnedRules={learnedRules}
+            busyAction={busyAction}
+            busyRuleId={busyRuleId}
+            onApplyCorrection={(id, patch) => patchLead(id, patch, "Saved confirmed details & updated learned rules.")}
+            onToggleRule={handleToggleRule}
+            onInspectLead={(l) => openLeadWithTab(l, "intel")}
+          />
+        )}
+
+        {step === "analytics" && (
+          <AnalyticsStep
+            demo={false}
+            leads={leads}
+            runs={runs}
+            learnedRules={learnedRules}
+            busyRuleId={busyRuleId}
+            duplicatesRemoved={totalDupes}
+            rejectedCount={rejectedLeads.length}
+            telemetry={telemetry}
+            onToggleRule={handleToggleRule}
+            onSwitchToHealthcareDemo={() => onMode("demo")}
+          />
+        )}
+
+        {step === "history" && (
+          <RunHistoryStep
+            demo={false}
+            runs={runs}
+            onReopenRun={async (runId) => {
+              setActiveRunId(runId);
+              await loadAll(runId);
+              setStep("leads");
+              setToast({ msg: `Reopened discovery run ${runId.slice(0, 8)}…` });
+            }}
+            onRetryRunStage={(runId, stageKey) => handleRetryStage(stageKey, runId)}
+            onExportRunCsv={(runId) => {
+              window.location.href = `/api/export?runId=${encodeURIComponent(runId)}`;
+            }}
+            onGoRunner={() => setStep("runner")}
+          />
+        )}
+
+        {step === "settings" && (
+          <SettingsStep
+            demo={false}
+            settings={settings}
+            health={health}
+            onTestIntegration={handleTestIntegration}
+            onSaveSettings={handleSaveSettings}
+          />
+        )}
+
+        {inspectedLead && (
+          <LeadDetailPanel
+            lead={inspectedLead}
+            settings={settings}
+            initialTab={inspectedTab}
+            onClose={() => setInspectedLeadId(null)}
+            onOpenOutreach={(l) => {
+              setSelectedId(l.id);
+              setStep("outreach");
+            }}
+            onSaveHumanNotes={(id, notes) => patchLead(id, { humanNotes: notes, editReason: "Updated verification notes" }, "Saved human notes.")}
+            onConfirmBusiness={(id) => patchLead(id, { confirmBusiness: true, editReason: "Confirmed business in detail drawer" }, "Business confirmed.")}
+            onConfirmContact={(id) => patchLead(id, { confirmContact: true, editReason: "Confirmed contact in detail drawer" }, "Contact confirmed.")}
+            onRejectBusiness={(id) => patchLead(id, { rejectBusiness: true, editReason: "Disqualified in detail drawer" }, "Lead disqualified and cadence stopped.")}
+            onTogglePriorityList={(lead, next) =>
+              patchLead(lead.id, { inPriorityList: next, editReason: "Priority list toggle in detail drawer" }, next ? "Added to Priority List." : "Removed from Priority List.")
+            }
+          />
+        )}
+      </Frame>
     </DemoContext.Provider>
   );
 }

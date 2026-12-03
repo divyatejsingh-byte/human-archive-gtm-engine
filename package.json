@@ -1,29 +1,18 @@
 {
-  "name": "sortment-outbound",
-  "version": "0.1.0",
+  "name": "human-archive-bd-agent",
+  "version": "1.0.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "node scripts/prisma-provider.js && prisma generate && node scripts/db-push.js && next build",
     "start": "next start",
     "setup": "prisma generate && prisma db push",
-    "scrape": "tsx scripts/scraper.ts",
-    "worker": "tsx scripts/worker.ts",
+    "test": "tsx scripts/test-platform.ts",
     "typecheck": "tsc --noEmit",
     "postinstall": "node scripts/prisma-provider.js --soft && prisma generate",
-    "smoke": "tsx scripts/smoke-test.ts",
-    "deploy:vercel": "node scripts/deploy-vercel.js",
-    "test:partners": "tsx scripts/test-partners.ts",
-    "test:discover": "tsx scripts/test-discover.ts",
-    "test:narrative": "tsx scripts/test-narrative.ts",
-    "test:icp": "tsx scripts/test-icp-assist.ts && tsx scripts/test-market-sizing.ts",
-    "test:events": "tsx scripts/test-events.ts",
-    "test:outreach": "tsx scripts/test-outreach.ts",
-    "test:demo": "tsx scripts/test-demo-isolation.ts && tsx scripts/test-market-sizing.ts",
-    "test:friendly": "tsx scripts/test-friendly.ts",
-    "test:sizing": "tsx scripts/test-market-sizing.ts",
-    "test:smoke": "tsx scripts/smoke-test.ts",
-    "test:security": "tsx scripts/test-security.ts"
+    "linkedin:dm": "tsx scripts/send-linkedin-dm.ts",
+    "linkedin:login": "tsx scripts/send-linkedin-dm.ts --login",
+    "deploy:vercel": "node scripts/deploy-vercel.js"
   },
   "dependencies": {
     "@google/genai": "^1.0.0",
@@ -33,7 +22,8 @@
     "nodemailer": "^10.6.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "resend": "^4.0.0"
+    "resend": "^4.0.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
@@ -41,6 +31,7 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "autoprefixer": "^10.4.20",
+    "playwright": "^1.65.2",
     "postcss": "^8.4.47",
     "prisma": "^6.0.0",
     "tailwindcss": "^3.4.14",

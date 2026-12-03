@@ -2,66 +2,112 @@
 @tailwind components;
 @tailwind utilities;
 
-/*
- * A warm, bright workspace for a small marketing team: porcelain canvas, white cards with a soft shadow, a tinted sidebar,
- * and one accent colour per step of the workflow. Colours are space-separated RGB triplets so Tailwind opacity modifiers work.
- */
 :root {
   color-scheme: light;
-  --canvas: 250 249 246;        /* #FAF9F6 warm porcelain */
-  --surface: 255 255 255;       /* #FFFFFF cards */
-  --sidebar: 243 241 236;       /* #F3F1EC tinted sidebar */
-  --hairline: 232 228 220;      /* #E8E4DC */
-  --ink: 28 25 23;
-  --body: 68 64 60;
-  --meta: 120 113 108;
-  --cobalt: 79 70 229;          /* links: indigo */
-  --cobalt-dark: 67 56 202;
 
-  /* Current step accent (overridden by [data-step]); default is indigo */
-  --accent: 79 70 229; --accent-text: 67 56 202; --tint: 238 242 255;
+  /* Human Archive — Deep Forest & Warm Paper Design System */
+  --canvas: 249 248 245;        /* #F9F8F5 Warm off-white paper */
+  --surface: 255 255 255;       /* #FFFFFF Pure crisp surface */
+  --sidebar: 243 241 236;       /* #F3F1EC Quiet stone sidebar */
+  --hairline: 230 227 219;      /* #E6E3DB Warm subtle border */
+  --ink: 24 27 25;              /* #181B19 Deep charcoal ink */
+  --body: 66 71 68;             /* #424744 Readable stone-slate */
+  --meta: 118 122 118;          /* #767A76 Muted secondary info */
 
-  --slate-50: 250 249 246; --slate-100: 243 241 236; --slate-200: 232 228 220; --slate-300: 214 209 199; --slate-400: 168 162 158;
-  --slate-500: 120 113 108; --slate-600: 87 83 78; --slate-700: 68 64 60; --slate-800: 41 37 36; --slate-900: 28 25 23; --slate-950: 12 10 9;
+  /* Primary: Deep Forest Green */
+  --cobalt: 24 61 48;           /* #183D30 Deep Forest Green */
+  --cobalt-dark: 17 45 35;      /* #112D23 Darker forest hover */
+  --accent: 24 61 48;
+  --accent-text: 24 61 48;
+  --tint: 237 244 240;          /* #EDF4F0 Soft sage tint */
 
-  --indigo-50: 238 242 255; --indigo-100: 224 231 255; --indigo-200: 199 210 254; --indigo-300: 165 180 252; --indigo-400: 129 140 248;
-  --indigo-500: 99 102 241; --indigo-600: 79 70 229; --indigo-700: 67 56 202; --indigo-800: 55 48 163; --indigo-900: 49 46 129;
+  /* Remapped warm stone & sage scales (zero generic AI purple) */
+  --slate-50: 249 248 245;
+  --slate-100: 243 241 236;
+  --slate-200: 230 227 219;
+  --slate-300: 211 207 197;
+  --slate-400: 162 160 154;
+  --slate-500: 118 122 118;
+  --slate-600: 84 89 86;
+  --slate-700: 62 67 64;
+  --slate-800: 38 42 40;
+  --slate-900: 24 27 25;
+  --slate-950: 14 16 15;
 
-  --emerald-50: 236 253 245; --emerald-100: 209 250 229; --emerald-200: 167 243 208; --emerald-500: 16 185 129; --emerald-600: 5 150 105; --emerald-700: 4 120 87;
-  --amber-50: 255 251 235; --amber-100: 254 243 199; --amber-200: 253 230 138; --amber-500: 245 158 11; --amber-600: 217 119 6; --amber-700: 180 83 9;
-  --rose-50: 255 241 242; --rose-100: 255 228 230; --rose-200: 254 205 211; --rose-500: 244 63 94; --rose-600: 225 29 72; --rose-700: 190 18 60;
+  /* Sage brand scale mapped onto indigo-* slots for consistent restraint */
+  --indigo-50: 237 244 240;
+  --indigo-100: 221 235 227;
+  --indigo-200: 190 216 202;
+  --indigo-300: 146 188 167;
+  --indigo-400: 96 149 124;
+  --indigo-500: 54 110 86;
+  --indigo-600: 24 61 48;
+  --indigo-700: 20 53 41;
+  --indigo-800: 17 45 35;
+  --indigo-900: 13 36 28;
+
+  /* Semantic Status States */
+  --emerald-50: 236 250 242;
+  --emerald-100: 209 242 224;
+  --emerald-200: 165 224 191;
+  --emerald-500: 22 130 82;
+  --emerald-600: 18 110 69;
+  --emerald-700: 15 88 56;
+
+  --amber-50: 254 248 236;
+  --amber-100: 252 238 207;
+  --amber-200: 247 219 161;
+  --amber-500: 217 119 39;      /* Warm amber/terracotta accent */
+  --amber-600: 192 98 24;
+  --amber-700: 154 74 17;
+
+  --rose-50: 253 241 241;
+  --rose-100: 250 223 223;
+  --rose-200: 244 193 193;
+  --rose-500: 206 60 66;
+  --rose-600: 178 44 50;
+  --rose-700: 146 33 38;
 }
-
-/* One accent per step. */
-[data-step="icp"]       { --accent: 79 70 229;  --accent-text: 67 56 202;  --tint: 238 242 255; }  /* Indigo  #4F46E5 / #EEF2FF */
-[data-step="market"]    { --accent: 124 58 237; --accent-text: 109 40 217; --tint: 245 243 255; }  /* Violet  #7C3AED / #F5F3FF */
-[data-step="pipeline"]  { --accent: 5 150 105;  --accent-text: 4 120 87;   --tint: 236 253 245; }  /* Emerald #059669 / #ECFDF5 */
-[data-step="outreach"]  { --accent: 234 88 12;  --accent-text: 194 65 12;  --tint: 255 247 237; }  /* Coral   #EA580C / #FFF7ED */
-[data-step="events"]    { --accent: 2 132 199;  --accent-text: 3 105 161;  --tint: 240 249 255; }  /* Sky     #0284C7 / #F0F9FF */
-[data-step="partners"]  { --accent: 13 148 136; --accent-text: 15 118 110; --tint: 240 253 250; }  /* Teal    #0D9488 / #F0FDFA */
-[data-step="overview"]  { --accent: 28 25 23;   --accent-text: 28 25 23;   --tint: 243 241 236; }
 
 html, body { height: 100%; }
 body {
   background: rgb(var(--canvas));
   color: rgb(var(--body));
-  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-sans), ui-sans-serif, -apple-system, BlinkMacSystemFont, sans-serif;
   -webkit-font-smoothing: antialiased;
-  font-size: 15px;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  font-size: 14.5px;
   line-height: 1.55;
 }
 
-h1, h2, h3, h4 { color: rgb(var(--ink)); font-weight: 600; letter-spacing: -0.015em; }
-h1 { letter-spacing: -0.025em; }
+h1, h2, h3, h4 { color: rgb(var(--ink)); font-weight: 600; letter-spacing: -0.02em; }
+h1 { letter-spacing: -0.028em; }
 h4 { font-size: 0.95rem; }
 a { color: inherit; }
 
-.eyebrow { font-family: var(--font-mono), ui-monospace, monospace; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: rgb(var(--meta)); }
-thead th { font-size: 12px !important; font-weight: 500; letter-spacing: 0.01em; color: rgb(var(--meta)); }
+.tabular-nums { font-variant-numeric: tabular-nums; }
+.eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: rgb(var(--meta));
+}
+thead th {
+  font-size: 11.5px !important;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: rgb(var(--meta));
+}
 
-button.rounded-md, a.rounded-md { border-radius: 10px; }
+button.rounded-md, a.rounded-md { border-radius: 9px; }
 
-input, select, textarea { border-color: rgb(var(--slate-300)); background: rgb(var(--surface)); color: rgb(var(--ink)); }
+input, select, textarea {
+  border-color: rgb(var(--slate-300));
+  background: rgb(var(--surface));
+  color: rgb(var(--ink));
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
 input:focus, textarea:focus, select:focus {
   outline: none;
   border-color: rgb(var(--accent));
@@ -69,32 +115,48 @@ input:focus, textarea:focus, select:focus {
 }
 ::placeholder { color: rgb(var(--slate-400)); }
 
+@keyframes pageEnter {
+  from { opacity: 0; transform: translateY(3px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.animate-page {
+  animation: pageEnter 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
 @layer components {
-  .btn-primary { @apply rounded-xl bg-ink font-medium text-surface shadow-card transition hover:opacity-90 disabled:opacity-50; }
-  .btn-secondary { @apply rounded-xl border border-slate-300 bg-surface font-medium text-ink shadow-card transition hover:bg-slate-100 disabled:opacity-50; }
-  .btn-hero { @apply rounded-xl bg-ink font-medium text-surface transition hover:opacity-90; }
-  /* The main action of the current step, in the step's own colour. */
-  .btn-accent { @apply rounded-xl bg-accent font-medium text-white shadow-card transition hover:brightness-95 disabled:opacity-50; }
-  .btn-tint { @apply rounded-xl bg-tint font-medium text-accent-text transition hover:brightness-95 disabled:opacity-50; }
-  .card { @apply rounded-2xl border bg-surface shadow-card; }
-  .pill { @apply inline-block rounded-full border px-2.5 py-0.5 text-xs font-medium; }
+  .btn-primary {
+    @apply rounded-xl bg-ink px-4 py-2 font-medium text-surface transition hover:bg-slate-800 active:scale-[0.99] disabled:opacity-45 disabled:pointer-events-none;
+  }
+  .btn-secondary {
+    @apply rounded-xl border border-slate-300 bg-surface font-medium text-ink transition hover:border-slate-400 hover:bg-slate-50 active:scale-[0.99] disabled:opacity-45 disabled:pointer-events-none;
+  }
+  .btn-accent {
+    @apply rounded-xl bg-accent font-medium text-white transition hover:bg-cobalt-dark active:scale-[0.99] disabled:opacity-45 disabled:pointer-events-none;
+  }
+  .btn-tint {
+    @apply rounded-xl border border-indigo-200 bg-tint font-medium text-accent-text transition hover:bg-indigo-100 active:scale-[0.99] disabled:opacity-45 disabled:pointer-events-none;
+  }
+  .card {
+    @apply rounded-2xl border border-slate-200/90 bg-surface shadow-[0_1px_2px_rgba(24,27,25,0.03)];
+  }
+  .panel {
+    @apply rounded-2xl border border-slate-200/80 bg-slate-50/70;
+  }
+  .pill {
+    @apply inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11.5px] font-medium whitespace-nowrap;
+  }
   .pill-ok { @apply border-emerald-200 bg-emerald-50 text-emerald-700; }
   .pill-warn { @apply border-amber-200 bg-amber-50 text-amber-700; }
   .pill-bad { @apply border-rose-200 bg-rose-50 text-rose-700; }
   .pill-brand { @apply border-indigo-200 bg-indigo-50 text-indigo-700; }
   .pill-neutral { @apply border-slate-200 bg-slate-100 text-slate-600; }
   .pill-step { @apply border-transparent bg-tint text-accent-text; }
-  .chip { @apply inline-flex items-center gap-1 rounded-full border border-slate-300 bg-surface px-3 py-1.5 text-[13px] text-slate-700 shadow-card transition hover:border-accent hover:bg-tint hover:text-accent-text; }
-  .page { @apply mx-auto w-full max-w-6xl px-6 py-8 sm:px-8; }
-  .page-title { @apply text-2xl; }
-  .page-lead { @apply mt-1.5 max-w-2xl text-[14.5px] text-slate-600; }
-  .section { @apply mt-8; }
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-full border border-slate-300 bg-surface px-3 py-1.5 text-[13px] text-slate-700 transition hover:border-accent hover:bg-tint hover:text-accent-text;
+  }
+  .page { @apply mx-auto w-full max-w-6xl px-5 py-7 sm:px-8 animate-page; }
+  .section { @apply mt-7; }
 }
-
-.facts-grid > dt { line-height: 1.5; }
-.facts-grid > dd { min-width: 0; overflow-wrap: anywhere; line-height: 1.5; }
-.facts-grid > dd .pill { max-width: 100%; vertical-align: top; }
-.pill { max-width: 100%; }
-h1, h2, h3, p { overflow-wrap: break-word; }
 
 * { scrollbar-width: thin; scrollbar-color: rgb(var(--slate-300)) transparent; }

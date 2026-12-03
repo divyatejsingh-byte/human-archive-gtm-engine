@@ -1,5 +1,0 @@
-{
-  "_note": "Facts whose page blocks plain HTTP clients (HTTP 403) but whose quote was confirmed on the real page, from inside a loaded page of the firm's own site in a real browser, on 2026-11-28. Keys are 'firm name starts with' + field names. build-demo-data.ts accepts a blocked page only for these.",
-  "Spencer Fane": ["growth[0]", "growth[1]", "growth[2]", "offices", "headcount", "revenue", "marketing_team", "leader"],
-  "Armstrong Teasdale": ["growth[0]", "growth[1]", "growth[2]", "offices", "headcount", "revenue", "marketing_team"]
-}

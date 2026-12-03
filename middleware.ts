@@ -1,29 +1,42 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { COOKIE, verifySession } from "@/lib/session";
 
-// Public: login page, auth endpoints, and cron endpoints (which check their own CRON_SECRET bearer token).
 function isPublic(p: string) {
   return (
     p === "/login" ||
     p.startsWith("/api/auth/") ||
-    p.startsWith("/api/cron/") ||
-    p === "/api/competitors/auto-sync" ||
-    p === "/api/events/auto-sync" || // own CRON_SECRET / session check
-    p === "/api/events/calendar.ics" // own secret-token check (calendar apps cannot sign in)
+    p === "/api/outreach/followups"
   );
 }
 
+/**
+ * Auth middleware:
+ * - If AUTH_PASSWORD + AUTH_SECRET + AUTH_ALLOWED_EMAILS are configured, enforce session auth.
+ * - If auth env vars are NOT set (local Monday Morning Test setup), allow immediate dashboard access.
+ */
 export async function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
   if (isPublic(pathname)) return NextResponse.next();
 
+  const authEnabled =
+    !!process.env.AUTH_PASSWORD &&
+    (process.env.AUTH_SECRET || "").length >= 32 &&
+    !!(process.env.AUTH_ALLOWED_EMAILS || "").trim();
+
+  if (!authEnabled) {
+    return NextResponse.next();
+  }
+
   const email = await verifySession(req.cookies.get(COOKIE)?.value);
   if (email) {
-    // Defence in depth on top of SameSite=Lax: a browser-sent state-changing request must come from this same site.
     const origin = req.headers.get("origin");
     if (origin && req.method !== "GET" && req.method !== "HEAD" && req.method !== "OPTIONS") {
       let same = false;
-      try { same = new URL(origin).host === req.nextUrl.host; } catch { /* malformed Origin: treated as cross-site */ }
+      try {
+        same = new URL(origin).host === req.nextUrl.host;
+      } catch {
+        // malformed origin
+      }
       if (!same) return NextResponse.json({ error: "Cross-site request blocked" }, { status: 403 });
     }
     return NextResponse.next();
@@ -39,6 +52,5 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  // The static-file exclusion applies to pages only; every /api path always goes through the session check (an /api route named "x.png" must not skip it).
   matcher: ["/((?!api/|_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|svg|gif|webp|ico)$).*)", "/api/:path*"],
 };
