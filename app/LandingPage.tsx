@@ -179,7 +179,7 @@ export default function LandingPage({
 
           <p className="mt-4 max-w-2xl text-[15.5px] leading-relaxed text-slate-600 sm:text-[17px]">
             Type any hands-on industry and Indian city. Human Archive GTM Engine finds real multi-worker sites,
-            scores deployment fit with traceable evidence, discovers verified emails at zero Hunter credit cost, and
+            scores deployment fit with traceable evidence, discovers and SMTP-verifies emails via Native Scraper + ZeroBounce, and
             drafts safe multi-channel outreach.
           </p>
 

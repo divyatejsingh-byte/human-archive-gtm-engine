@@ -439,7 +439,7 @@ export interface LeadComparisonResult {
 }
 
 export interface ApiProviderUsage {
-  provider: "serper" | "native_email" | "hunter" | "gemini" | "resend" | "linkedin" | "database";
+  provider: "serper" | "native_email" | "zerobounce" | "gemini" | "resend" | "linkedin" | "database";
   label: string;
   requests: number;
   successes: number;
@@ -477,7 +477,7 @@ export interface ApiUsageReport {
 }
 
 export interface IntegrationHealthItem {
-  provider: "serper" | "native_email" | "hunter" | "gemini" | "resend" | "database" | "linkedin";
+  provider: "serper" | "native_email" | "zerobounce" | "gemini" | "resend" | "database" | "linkedin";
   label: string;
   configured: boolean;
   status: "Connected (Verified)" | "Configured (Untested)" | "Missing Configuration" | "Degraded / Error";

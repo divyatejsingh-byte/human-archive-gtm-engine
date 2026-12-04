@@ -3,14 +3,9 @@ import { NO_BACKUP_TEXT } from "@/config/human-archive";
 import { getIndustryProfile } from "@/config/industries";
 import { extractRootDomain } from "./ha-discover";
 import type { BusinessStructure, ContactVerifyStatus } from "./ha-types";
-import {
-  discoverPublicEmails,
-  hunterDomainSearch,
-  hunterEmailFinder,
-  hunterMode,
-  type NativeEmailHit,
-} from "./hunter";
+import { discoverPublicEmails, type NativeEmailHit } from "./hunter";
 import { hasSerper, serperSearch } from "./serper";
+import { zerobounceMode, zerobounceValidateEmail } from "./zerobounce";
 
 export const EXCLUDED_PATTERN_DOMAINS = new Set([
   "gmail.com",
@@ -95,11 +90,11 @@ export interface EnrichedContact {
     | "website"
     | "serper"
     | "mx_pattern"
-    | "hunter"
+    | "zerobounce"
     | "linkedin+website"
     | "linkedin+serper"
     | "linkedin+mx_pattern"
-    | "linkedin+hunter";
+    | "linkedin+zerobounce";
   verifyStatus: ContactVerifyStatus;
   authorityEvidence: string;
 }
@@ -206,10 +201,10 @@ function formatContactSource(c: EnrichedContact): string {
     case "linkedin+mx_pattern":
     case "mx_pattern":
       return c.emailSourceNote || "Pattern-matched email — MX verified via DNS";
-    case "linkedin+hunter":
-      return "LinkedIn + Hunter.io (Fallback)";
-    case "hunter":
-      return "Hunter.io (Fallback)";
+    case "linkedin+zerobounce":
+      return "LinkedIn + ZeroBounce Verified";
+    case "zerobounce":
+      return "ZeroBounce Verified";
     default:
       return "LinkedIn Public Search";
   }
@@ -228,11 +223,11 @@ function matchesCandidateByEmail(candidateName: string, hit: NativeEmailHit): bo
 
 /**
  * Industry- and structure-aware Dual-Contact Intelligence.
- * Uses a 100% free, zero-credit pipeline first:
+ * Uses a 100% free, zero-credit discovery pipeline first, then verifies via ZeroBounce v2:
  *   1. Serper LinkedIn decision-maker search
  *   2. Direct website + Serper public email extraction
  *   3. Free Node DNS MX verification + `first@domain` pattern fallback ("Partially verified")
- *   4. Optional Hunter.io fallback ONLY when HUNTER_API_KEY is explicitly configured and primary lacks a directly verified email
+ *   4. ZeroBounce v2 SMTP email verification (`/v2/validate`) when `ZEROBOUNCE_API_KEY` is configured
  * Never fabricates names or emails; degrades gracefully when external lookups fail.
  */
 export async function enrichDualContacts(opts: {
@@ -380,73 +375,66 @@ export async function enrichDualContacts(opts: {
     }
   }
 
-  // 4. Optional Secondary Fallback: Hunter.io ONLY when HUNTER_API_KEY is explicitly configured
-  //    and primary still lacks a directly verified email.
-  const primaryHasDirectVerifiedEmail =
-    candidates[0]?.emailStatus === "public_verified" || candidates[0]?.emailStatus === "valid";
-
-  if (domain && hunterMode() !== "off" && !primaryHasDirectVerifiedEmail) {
-    try {
-      const hunterHits = await hunterDomainSearch(domain, 5);
-      if (hunterHits.length > 0) provenanceNotes.push(`Hunter fallback domain-search (${hunterHits.length} found)`);
-      for (const h of hunterHits) {
-        const existing = candidates.find(
-          (c) =>
-            c.name.toLowerCase() === h.name.toLowerCase() ||
-            (c.linkedin && h.linkedin && c.linkedin.toLowerCase() === h.linkedin.toLowerCase()),
-        );
-        if (existing) {
-          if (existing.emailStatus !== "public_verified") {
-            existing.email = h.email;
-            existing.emailStatus = h.verificationStatus;
-            existing.emailSourceUrl = `https://${domain}`;
-            existing.emailSourceNote = `Hunter.io fallback (${h.verificationStatus})`;
-            existing.title = existing.title || h.role;
-            existing.linkedin = existing.linkedin || h.linkedin;
-            existing.source = "linkedin+hunter";
-            existing.verifyStatus = h.verificationStatus === "valid" ? "Verified" : "Partially verified";
-            existing.authorityEvidence = `${existing.title || "Decision-maker"} corroborated across LinkedIn and ${domain} (Hunter fallback ${h.verificationStatus}).`;
-          }
-        } else {
-          const isGeneric = /^(info|support|contact|hello|sales|admin|care|help|service|booking|enquiry|inquiry)@/i.test(h.email);
-          if (!isGeneric) {
-            const hasAuthorityTitle = titlePriority(h.role, preferredTitles) < 60;
-            candidates.push({
-              name: h.name,
-              title: h.role,
-              email: h.email,
-              emailStatus: h.verificationStatus,
-              emailSourceUrl: `https://${domain}`,
-              emailSourceNote: `Hunter.io fallback (${h.verificationStatus})`,
-              linkedin: h.linkedin,
-              source: "hunter",
-              verifyStatus: h.verificationStatus === "valid" && hasAuthorityTitle ? "Verified" : "Partially verified",
-              authorityEvidence: `Hunter fallback domain search on ${domain}${h.role ? ` (${h.role})` : " (role unconfirmed)"} — ${h.verificationStatus}.`,
-            });
-          }
-        }
-      }
-    } catch (e) {
-      partialErrors.push(`Hunter domain-search fallback failed for ${domain}: ${(e as Error).message}`);
-    }
-
+  // 4. ZeroBounce v2 SMTP Email Verification (replaces Hunter.io when ZEROBOUNCE_API_KEY is configured)
+  if (zerobounceMode() === "live") {
     for (const c of candidates.slice(0, 2)) {
-      if ((!c.email || c.emailStatus === "mx_pattern") && c.name.includes(" ")) {
-        try {
-          const found = await hunterEmailFinder(domain, c.name);
-          if (found) {
-            c.email = found.email;
-            c.emailStatus = found.verificationStatus;
-            c.emailSourceUrl = `https://${domain}`;
-            c.emailSourceNote = `Hunter.io fallback (${found.verificationStatus})`;
-            c.source = "linkedin+hunter";
-            c.verifyStatus = found.verificationStatus === "valid" ? "Verified" : "Partially verified";
-            c.authorityEvidence = `${c.title || "Contact"} matched on LinkedIn and verified at ${domain} via Hunter fallback (${found.verificationStatus}).`;
-            provenanceNotes.push(`Hunter fallback email-finder (${c.name})`);
+      if (!c.email) continue;
+      const wasPublic = c.emailStatus === "public_verified";
+      const hasAuthorityTitle = titlePriority(c.title, preferredTitles) < 60;
+      try {
+        const zb = await zerobounceValidateEmail(c.email);
+        if (!zb) continue;
+
+        if (zb.status === "valid") {
+          c.email = zb.address;
+          c.emailStatus = "zerobounce_valid";
+          c.emailSourceUrl = c.emailSourceUrl || (domain ? `https://${domain}` : null);
+          c.emailSourceNote = `ZeroBounce Verified (${zb.smtpProvider || "SMTP"})`;
+          c.source = c.linkedin ? "linkedin+zerobounce" : "zerobounce";
+          c.verifyStatus = "Verified";
+          c.authorityEvidence = `${c.title || "Decision-maker"} verified at ${zb.address} via ZeroBounce SMTP check${zb.mxRecord ? ` (MX: ${zb.mxRecord})` : ""}.`;
+          provenanceNotes.push(`ZeroBounce verified (${zb.address})`);
+        } else if (zb.status === "catch-all") {
+          c.emailStatus = "zerobounce_catch_all";
+          c.verifyStatus = wasPublic && hasAuthorityTitle ? "Verified" : "Partially verified";
+          c.emailSourceNote = `${c.emailSourceNote ? `${c.emailSourceNote} · ` : ""}ZeroBounce: catch-all domain`;
+          c.authorityEvidence = `${c.title || "Contact"} email ${c.email} is on a catch-all domain per ZeroBounce (${wasPublic ? "published on website" : "not directly published"}).`;
+          provenanceNotes.push(`ZeroBounce catch-all (${c.email})`);
+        } else if (["invalid", "spamtrap", "abuse", "do_not_mail"].includes(zb.status)) {
+          const deadEmail = c.email.toLowerCase();
+          provenanceNotes.push(`ZeroBounce removed ${zb.status} email (${deadEmail})`);
+          c.email = null;
+          c.emailStatus = null;
+          c.emailSourceNote = null;
+          c.verifyStatus = c.linkedin ? (hasAuthorityTitle ? "Partially verified" : "Unverified") : "Unverified";
+
+          // If this was a named contact on a custom domain with MX, test alternate `first.last@domain` once
+          if (domain && isEligibleCustomDomainForMx(domain) && c.name.includes(" ")) {
+            const parts = c.name
+              .trim()
+              .split(/\s+/)
+              .map((t) => t.replace(/[^a-zA-Z]/g, "").toLowerCase())
+              .filter((t) => t.length >= 2);
+            if (parts.length >= 2 && (await verifyDomainHasMx(domain, opts.mxResolver))) {
+              const altEmail = `${parts[0]}.${parts[parts.length - 1]}@${domain}`;
+              if (altEmail !== deadEmail) {
+                const altZb = await zerobounceValidateEmail(altEmail);
+                if (altZb?.status === "valid") {
+                  c.email = altZb.address;
+                  c.emailStatus = "zerobounce_valid";
+                  c.emailSourceUrl = `https://${domain}`;
+                  c.emailSourceNote = `ZeroBounce Verified (${altZb.smtpProvider || "SMTP"})`;
+                  c.source = c.linkedin ? "linkedin+zerobounce" : "zerobounce";
+                  c.verifyStatus = "Verified";
+                  c.authorityEvidence = `${c.title || "Decision-maker"} verified at ${altZb.address} via ZeroBounce SMTP check.`;
+                  provenanceNotes.push(`ZeroBounce verified alt pattern (${altZb.address})`);
+                }
+              }
+            }
           }
-        } catch (e) {
-          partialErrors.push(`Hunter email-finder fallback failed for ${c.name}: ${(e as Error).message}`);
         }
+      } catch (e) {
+        partialErrors.push(`ZeroBounce verification failed for ${c.email}: ${(e as Error).message}`);
       }
     }
   }

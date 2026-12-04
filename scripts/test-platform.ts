@@ -1,7 +1,7 @@
 /**
  * Comprehensive 20-Case Automated Verification Suite for Human Archive BD Operations Platform.
  * Covers all 20 required test cases from Section 19 using real SQLite Prisma persistence
- * and deterministic fetch mocks for external APIs (Serper, Hunter, Gemini).
+ * and deterministic fetch mocks for external APIs (Serper, ZeroBounce, Gemini).
  */
 
 import assert from "node:assert/strict";
@@ -182,7 +182,7 @@ async function main() {
   // 7. Missing contact information
   await test("7. Missing contact information falls back honestly without inventing names", async () => {
     process.env.SERPER_API_KEY = "test-serper-key";
-    process.env.HUNTER_API_KEY = "";
+    process.env.ZEROBOUNCE_API_KEY = "";
     globalThis.fetch = (async () =>
       new Response(JSON.stringify({ organic: [] }), { status: 200, headers: { "content-type": "application/json" } })) as typeof fetch;
 
@@ -254,19 +254,26 @@ async function main() {
     );
   });
 
-  // 11. Failed Hunter request
-  await test("11. Failed Hunter request degrades gracefully without crashing contact enrichment", async () => {
+  // 11. Failed ZeroBounce request
+  await test("11. Failed ZeroBounce request degrades gracefully without crashing contact enrichment", async () => {
     process.env.SERPER_API_KEY = "test-serper-key";
-    process.env.HUNTER_API_KEY = "bad-hunter-key";
+    process.env.ZEROBOUNCE_API_KEY = "bad-zb-key";
+    let zbCalled = false;
     globalThis.fetch = (async (url: string | URL | Request) => {
       const u = String(url);
-      if (u.includes("api.hunter.io")) return new Response("Server Error", { status: 500 });
-      return new Response(
-        JSON.stringify({
-          organic: [{ title: "Rohan Sharma - Founder - FixLab | LinkedIn", link: "https://www.linkedin.com/in/rohan-sharma-fixlab", snippet: "Founder at FixLab" }],
-        }),
-        { status: 200, headers: { "content-type": "application/json" } },
-      );
+      if (u.includes("api.zerobounce.net")) {
+        zbCalled = true;
+        return new Response("Server Error", { status: 500 });
+      }
+      if (u.includes("google.serper.dev")) {
+        return new Response(
+          JSON.stringify({
+            organic: [{ title: "Rohan Sharma - Founder - FixLab | LinkedIn", link: "https://www.linkedin.com/in/rohan-sharma-fixlab", snippet: "Founder at FixLab" }],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response("<html></html>", { status: 200, headers: { "content-type": "text/html" } });
     }) as typeof fetch;
 
     const res = await enrichDualContacts({
@@ -274,11 +281,12 @@ async function main() {
       website: "https://fixlab.in",
       city: "Delhi NCR",
       phone: null,
-      mxResolver: async () => [],
+      mxResolver: async () => [{ exchange: "mx.fixlab.in", priority: 10 }],
     });
+    assert.equal(zbCalled, true);
     assert.equal(res.primary?.name, "Rohan Sharma");
-    assert.equal(res.primary?.email, null);
     assert.equal(res.primaryVerifyStatus, "Partially verified");
+    assert.ok(res.partialErrors.some((e) => e.includes("ZeroBounce")));
   });
 
   // 12. Failed Gemini request
@@ -823,15 +831,15 @@ async function main() {
   });
 
   // 31. Native Zero-Credit Public Email Extraction (Website + Serper) & noise filtering
-  await test("31. Native public email scraper extracts website/Serper emails, filters noise, and prioritizes personal emails", async () => {
+  await test("31. Native public email scraper extracts website/Serper emails, filters noise, and skips ZeroBounce when unconfigured", async () => {
     process.env.SERPER_API_KEY = "test-serper-key";
-    process.env.HUNTER_API_KEY = "";
-    let hunterCalled = false;
+    process.env.ZEROBOUNCE_API_KEY = "";
+    let zbCalled = false;
 
     globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
       const u = String(url);
-      if (u.includes("api.hunter.io")) {
-        hunterCalled = true;
+      if (u.includes("api.zerobounce.net")) {
+        zbCalled = true;
         return new Response("Should not be called", { status: 500 });
       }
       if (u.includes("google.serper.dev")) {
@@ -902,7 +910,7 @@ async function main() {
         phone: "+91-98111-11111",
         mxResolver: async () => [],
       });
-      assert.equal(hunterCalled, false, "Hunter must NOT be called when HUNTER_API_KEY is empty");
+      assert.equal(zbCalled, false, "ZeroBounce must NOT be called when ZEROBOUNCE_API_KEY is empty");
       assert.equal(enriched.primary?.name, "Rakesh Verma");
       assert.equal(enriched.primary?.email, "rakesh@apexmicrofix.in");
       assert.equal(enriched.primaryVerifyStatus, "Verified");
@@ -913,11 +921,10 @@ async function main() {
     }
   });
 
-  // 32. DNS MX Pattern Fallback & Settings Health Monitor ("Native Email Scraper + DNS MX")
-  await test("32. MX-verified pattern fallback & Native Email health/status monitor work with zero Hunter credits", async () => {
+  // 32. DNS MX Pattern Fallback, ZeroBounce SMTP Verification & Health/Status Monitor
+  await test("32. MX-verified pattern fallback, ZeroBounce verification & health/status monitor work cleanly", async () => {
     process.env.SERPER_API_KEY = "test-serper-key";
-    process.env.HUNTER_API_KEY = "";
-    delete process.env.HUNTER_TEST_MODE;
+    process.env.ZEROBOUNCE_API_KEY = "";
 
     assert.equal(isEligibleCustomDomainForMx("gmail.com"), false);
     assert.equal(isEligibleCustomDomainForMx("justdial.com"), false);
@@ -927,6 +934,19 @@ async function main() {
 
     globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
       const u = String(url);
+      if (u.includes("api.zerobounce.net/v2/validate")) {
+        return new Response(
+          JSON.stringify({
+            address: "meera@zenithdiag.in",
+            status: "valid",
+            sub_status: "",
+            smtp_provider: "google",
+            mx_found: "true",
+            mx_record: "aspmx.l.google.com",
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
       if (u.includes("google.serper.dev")) {
         const body = JSON.parse(String(init?.body || "{}"));
         const q = String(body.q || "");
@@ -963,24 +983,39 @@ async function main() {
       assert.equal(mxRes.primarySource, "Pattern-matched (meera@zenithdiag.in) — MX verified via DNS");
       assert.ok(mxRes.primaryAuthorityEvidence?.includes("not directly published on a webpage"));
 
+      process.env.ZEROBOUNCE_API_KEY = "test-zb-key";
+      const zbRes = await enrichDualContacts({
+        companyName: "Zenith Diagnostics",
+        website: "https://zenithdiag.in",
+        city: "Hyderabad",
+        phone: "+91-90000-22222",
+        mxResolver: async () => [{ exchange: "aspmx.l.google.com", priority: 10 }],
+      });
+      assert.equal(zbRes.primary?.email, "meera@zenithdiag.in");
+      assert.equal(zbRes.primary?.emailStatus, "zerobounce_valid");
+      assert.equal(zbRes.primaryVerifyStatus, "Verified");
+      assert.equal(zbRes.primarySource, "LinkedIn + ZeroBounce Verified");
+
       const statusRes = await statusGetRoute();
       assert.equal(statusRes.status, 200);
-      const statusJson = (await statusRes.json()) as { nativeEmail: string; emailDiscoveryMode: string; hunter: string };
+      const statusJson = (await statusRes.json()) as { nativeEmail: string; emailDiscoveryMode: string; zerobounce: string };
       assert.equal(statusJson.nativeEmail, "active");
-      assert.equal(statusJson.emailDiscoveryMode, "native_zero_credit");
-      assert.equal(statusJson.hunter, "off");
+      assert.equal(statusJson.emailDiscoveryMode, "native+zerobounce_verified");
+      assert.equal(statusJson.zerobounce, "live");
 
       const healthRes = await healthGetRoute();
       assert.equal(healthRes.status, 200);
       const healthJson = (await healthRes.json()) as { integrations: { provider: string; label: string; status: string }[] };
       const nativeItem = healthJson.integrations.find((i) => i.provider === "native_email");
-      const hunterItem = healthJson.integrations.find((i) => i.provider === "hunter");
+      const zbItem = healthJson.integrations.find((i) => i.provider === "zerobounce");
       assert.equal(nativeItem?.label, "Native Email Scraper + DNS MX (Active — Zero Credit)");
       assert.equal(nativeItem?.status, "Connected (Verified)");
-      assert.ok(hunterItem?.label.includes("Optional"));
+      assert.equal(zbItem?.label, "ZeroBounce v2 (SMTP Email Verifier)");
     } finally {
       globalThis.fetch = origFetch;
       delete process.env.SERPER_API_KEY;
+      delete process.env.ZEROBOUNCE_API_KEY;
+      await db.creditLog.deleteMany({ where: { domain: "zenithdiag.in" } }).catch(() => {});
     }
 
     assert.equal(EXACT_15_COLUMNS.length, 15);

@@ -193,8 +193,8 @@ export function computeEvidenceConfidence(
           ? "Supported by source"
           : "Unverified",
     factType: input.primaryName ? "Exact fact" : "Missing",
-    source: input.primaryLinkedin ? "LinkedIn Public Profile" : input.primaryEmail ? "Hunter.io Domain Search" : "Evidence unavailable",
-    sourceType: input.primaryLinkedin ? "LinkedIn Public Profile" : input.primaryEmail ? "Hunter.io" : "Evidence unavailable",
+    source: input.primaryLinkedin ? "LinkedIn Public Profile" : input.primaryEmail ? "Official Website / ZeroBounce" : "Evidence unavailable",
+    sourceType: input.primaryLinkedin ? "LinkedIn Public Profile" : input.primaryEmail ? "ZeroBounce / Website" : "Evidence unavailable",
     sourceUrl: input.primaryLinkedin || undefined,
     discoveredAt: discoveredDate,
     supportingText: input.primaryName
@@ -212,13 +212,13 @@ export function computeEvidenceConfidence(
       input.primaryEmail || input.phone ? "Directly verified" : input.primaryLinkedin ? "Supported by source" : "Unverified",
     factType: input.primaryEmail || input.phone || input.primaryLinkedin ? "Exact fact" : "Missing",
     source: input.primaryEmail
-      ? "Hunter.io / Official Email"
+      ? "ZeroBounce / Official Email"
       : input.phone
         ? "Google Maps Phone"
         : input.primaryLinkedin
           ? "LinkedIn Public URL"
           : "Evidence unavailable",
-    sourceType: input.primaryEmail ? "Hunter.io / Domain" : input.phone ? "Google Maps Places" : "Evidence unavailable",
+    sourceType: input.primaryEmail ? "ZeroBounce / Domain" : input.phone ? "Google Maps Places" : "Evidence unavailable",
     sourceUrl: input.primaryLinkedin || input.website || input.mapsUrl || undefined,
     discoveredAt: discoveredDate,
     supportingText:

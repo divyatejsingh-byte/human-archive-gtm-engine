@@ -1,7 +1,7 @@
 import { db } from "./db";
 import type { ApiProviderUsage, ApiUsageReport } from "./ha-types";
 
-export type TelemetryProvider = "serper" | "native_email" | "hunter" | "gemini" | "resend" | "linkedin" | "database";
+export type TelemetryProvider = "serper" | "native_email" | "zerobounce" | "gemini" | "resend" | "linkedin" | "database";
 
 const PROVIDER_META: Record<
   TelemetryProvider,
@@ -19,11 +19,11 @@ const PROVIDER_META: Record<
     costBasis: "free",
     pricingNote: "Built-in website/Serper email parser + Node DNS MX verification ($0 / zero credits)",
   },
-  hunter: {
-    label: "Hunter.io v2 (Optional Fallback)",
-    unitEstimateUsd: 0.03,
+  zerobounce: {
+    label: "ZeroBounce v2 (SMTP Email Verifier)",
+    unitEstimateUsd: 0.008,
     costBasis: "estimated",
-    pricingNote: "Optional secondary fallback (~$0.03/credit only if HUNTER_API_KEY is explicitly configured)",
+    pricingNote: "Estimated at ~$0.008/validation beyond free tier (unknown results = 0 credits)",
   },
   gemini: {
     label: "Google Gemini Structured Outputs",
@@ -56,6 +56,7 @@ export function sanitizeTelemetryError(err: unknown): string {
   // Redact any accidental bearer/key-like substrings
   return raw
     .replace(/Bearer\s+[A-Za-z0-9\-_.]+/gi, "Bearer [REDACTED]")
+    .replace(/api_key=[A-Za-z0-9\-_.]+/gi, "api_key=[REDACTED]")
     .replace(/re_[A-Za-z0-9_]{10,}/g, "[REDACTED_RESEND_KEY]")
     .replace(/AIza[A-Za-z0-9\-_]{10,}/g, "[REDACTED_GEMINI_KEY]")
     .slice(0, 260);
@@ -121,7 +122,7 @@ export async function getApiUsageReport(runId?: string): Promise<ApiUsageReport>
     }),
   ]);
 
-  const order: TelemetryProvider[] = ["serper", "native_email", "hunter", "gemini", "resend", "linkedin", "database"];
+  const order: TelemetryProvider[] = ["serper", "native_email", "zerobounce", "gemini", "resend", "linkedin", "database"];
   const providers: ApiProviderUsage[] = order
     .filter((p) => p !== "database")
     .map((p) => {

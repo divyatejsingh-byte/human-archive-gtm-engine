@@ -6,7 +6,8 @@ import { GEMINI_MODEL, hasGemini } from "@/lib/gemini";
 import { db } from "@/lib/db";
 import { logApiRequest, sanitizeTelemetryError, type TelemetryProvider } from "@/lib/ha-telemetry";
 import type { IntegrationHealthItem } from "@/lib/ha-types";
-import { extractCleanEmailsFromText, hunterMode } from "@/lib/hunter";
+import { extractCleanEmailsFromText } from "@/lib/hunter";
+import { zerobounceGetCredits, zerobounceMode } from "@/lib/zerobounce";
 
 export const dynamic = "force-dynamic";
 
@@ -78,7 +79,7 @@ async function buildIntegrationHealth(): Promise<IntegrationHealthItem[]> {
   };
 
   const serperCfg = !!process.env.SERPER_API_KEY;
-  const hunterCfg = hunterMode() !== "off";
+  const zbCfg = zerobounceMode() === "live";
   const geminiCfg = hasGemini();
   const resendCfg = !!process.env.RESEND_API_KEY;
   const linkedinCfg = process.env.LINKEDIN_PLAYWRIGHT_EXEC === "true";
@@ -118,12 +119,12 @@ async function buildIntegrationHealth(): Promise<IntegrationHealthItem[]> {
       testNote: "Runs minimal 1-result ping when SERPER_API_KEY is configured.",
     },
     {
-      provider: "hunter",
-      label: "Hunter.io v2 (Optional Secondary Source)",
-      configured: hunterCfg,
-      ...deriveExternalStatus(hunterCfg, "hunter"),
+      provider: "zerobounce",
+      label: "ZeroBounce v2 (SMTP Email Verifier)",
+      configured: zbCfg,
+      ...deriveExternalStatus(zbCfg, "zerobounce"),
       testSupported: true,
-      testNote: "Optional secondary fallback — calls 0-credit /v2/account only if HUNTER_API_KEY is explicitly provided.",
+      testNote: "Calls 0-credit /v2/getcredits to verify ZeroBounce API connectivity & balance.",
     },
     {
       provider: "gemini",
@@ -160,7 +161,7 @@ export async function GET() {
 export async function POST(req: Request) {
   const body = (await req.json().catch(() => ({}))) as { provider?: TelemetryProvider };
   const provider = body.provider;
-  if (!provider || !["database", "native_email", "serper", "hunter", "gemini", "resend", "linkedin"].includes(provider)) {
+  if (!provider || !["database", "native_email", "serper", "zerobounce", "gemini", "resend", "linkedin"].includes(provider)) {
     return NextResponse.json({ error: "Valid provider is required" }, { status: 400 });
   }
 
@@ -194,14 +195,9 @@ export async function POST(req: Request) {
       });
       if (!r.ok) throw new Error(`Serper HTTP ${r.status}`);
       await logApiRequest({ provider: "serper", operation: "health-check", status: "success", durationMs: Date.now() - t0, creditsUsed: 1 });
-    } else if (provider === "hunter") {
-      const key = process.env.HUNTER_TEST_MODE === "true" ? "test-api-key" : process.env.HUNTER_API_KEY;
-      if (!key) throw new Error("HUNTER_API_KEY is not configured in .env");
-      const r = await fetch(`https://api.hunter.io/v2/account?api_key=${encodeURIComponent(key)}`, {
-        signal: AbortSignal.timeout(10000),
-      });
-      if (!r.ok) throw new Error(`Hunter HTTP ${r.status}`);
-      await logApiRequest({ provider: "hunter", operation: "health-check", status: "success", durationMs: Date.now() - t0, creditsUsed: 0 });
+    } else if (provider === "zerobounce") {
+      await zerobounceGetCredits();
+      await logApiRequest({ provider: "zerobounce", operation: "health-check", status: "success", durationMs: Date.now() - t0, creditsUsed: 0 });
     } else if (provider === "gemini") {
       if (!hasGemini()) throw new Error("GEMINI_API_KEY is not configured in .env");
       const { GoogleGenAI } = await import("@google/genai");

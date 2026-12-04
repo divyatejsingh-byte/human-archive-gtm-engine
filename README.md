@@ -4,7 +4,7 @@
 
 An industry-agnostic, enterprise-grade Business Development Operations Platform for **Human Archive (YC W26)** to discover, evaluate, verify, and contact hands-on workshops, labs, factories, and service centres across India (defaulting to **Delhi NCR** and **Hyderabad**) for 1–2 day paid egocentric video deployments.
 
-Built with **Next.js 15 (App Router)**, **TypeScript**, **Tailwind CSS**, **Prisma**, **Zod**, **Serper (Google Maps + Web Search + IndiaMART)**, **Hunter.io**, **Gemini Structured Outputs**, **Resend**, and **Playwright**.
+Built with **Next.js 15 (App Router)**, **TypeScript**, **Tailwind CSS**, **Prisma**, **Zod**, **Serper (Google Maps + Web Search + IndiaMART)**, **ZeroBounce v2**, **Gemini Structured Outputs**, **Resend**, and **Playwright**.
 
 ---
 
@@ -74,5 +74,5 @@ npm run build       # Production Next.js build + lint check
 2. **Deploy on Vercel:**
    - Import the GitHub repository in Vercel (Framework: **Next.js**).
    - Provision a pooled PostgreSQL database (Neon or Supabase) and set `DATABASE_URL` (`scripts/prisma-provider.js` automatically switches Prisma from `sqlite` to `postgresql` during `npm run build`).
-   - Set environment variables in Vercel Project Settings: `DATABASE_URL`, `SERPER_API_KEY`, `GEMINI_API_KEY`, `HUNTER_API_KEY`, `RESEND_API_KEY`, `RESEND_FROM`, `SAFE_DEMO_MODE=true`, `DEMO_RECIPIENT_EMAIL`, `DEMO_LINKEDIN_URL`, `DEMO_WHATSAPP_NUMBER`, and optional `AUTH_ALLOWED_EMAILS` / `AUTH_PASSWORD` / `AUTH_SECRET`.
+   - Set environment variables in Vercel Project Settings: `DATABASE_URL`, `SERPER_API_KEY`, `GEMINI_API_KEY`, `ZEROBOUNCE_API_KEY`, `RESEND_API_KEY`, `RESEND_FROM`, `SAFE_DEMO_MODE=true`, `DEMO_RECIPIENT_EMAIL`, `DEMO_LINKEDIN_URL`, `DEMO_WHATSAPP_NUMBER`, and optional `AUTH_ALLOWED_EMAILS` / `AUTH_PASSWORD` / `AUTH_SECRET`.
    - Vercel Cron (`vercel.json`) triggers `/api/outreach/followups` daily at 09:00 UTC.

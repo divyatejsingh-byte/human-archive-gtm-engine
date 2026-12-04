@@ -73,7 +73,7 @@ export const ICP_WEIGHTS = {
     label: "Contact Verifiability",
     max: 15,
     description:
-      "Verified real decision-maker found on LinkedIn or official company website / Hunter (zero fabricated names).",
+      "Verified real decision-maker found on LinkedIn or official company website / ZeroBounce (zero fabricated names).",
   },
 } as const;
 

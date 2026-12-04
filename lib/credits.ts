@@ -1,9 +1,9 @@
 import { db } from "./db";
 
-/** UTC calendar day key used for the daily batch cap and the Hunter credit counter. */
+/** UTC calendar day key used for the daily batch cap and the ZeroBounce credit counter. */
 export const todayKey = () => new Date().toISOString().slice(0, 10);
 
-export async function logCredit(kind: string, domain: string, mock: boolean, provider = "hunter", credits = 1) {
+export async function logCredit(kind: string, domain: string, mock: boolean, provider = "zerobounce", credits = 1) {
   await db.creditLog.create({ data: { date: todayKey(), provider, kind, credits: mock ? 0 : credits, mock, domain } });
 }
 
@@ -14,14 +14,14 @@ export async function serperToday() {
 }
 
 export async function creditsToday() {
-  const rows = await db.creditLog.findMany({ where: { date: todayKey(), provider: "hunter" } });
+  const rows = await db.creditLog.findMany({ where: { date: todayKey(), provider: "zerobounce" } });
   const live = rows.filter((r) => !r.mock);
   return {
     date: todayKey(),
     credits: live.reduce((a, r) => a + r.credits, 0),
     liveCalls: live.length,
     mockCalls: rows.length - live.length,
-    limit: dailyLimit("HUNTER_DAILY_CREDIT_LIMIT", 100),
+    limit: dailyLimit("ZEROBOUNCE_DAILY_CREDIT_LIMIT", 100),
   };
 }
 
@@ -41,8 +41,8 @@ export async function assertApolloBudget() {
   if (used >= limit) throw new Error(`Apollo daily call limit reached (${used}/${limit}). Raise APOLLO_DAILY_CALL_LIMIT if you want more.`);
 }
 
-/** Throws before a live Hunter call if the optional daily credit cap is reached. */
+/** Throws before a live ZeroBounce call if the optional daily credit cap is reached. */
 export async function assertCreditBudget() {
   const c = await creditsToday();
-  if (c.limit && c.credits >= c.limit) throw new Error(`Hunter daily credit limit reached (${c.credits}/${c.limit})`);
+  if (c.limit && c.credits >= c.limit) throw new Error(`ZeroBounce daily credit limit reached (${c.credits}/${c.limit})`);
 }

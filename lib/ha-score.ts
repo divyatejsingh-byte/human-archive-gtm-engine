@@ -387,7 +387,7 @@ SCORING RUBRIC (Total 100 points):
 1. taskRichnessPoints (0-${wTask}): Skilled physical tasks using hands and tools (examples: ${profile.handsOnExamples.join("; ")}). Heavily penalize pure desk work, retail counters, or simple picking/packing.
 2. siteScalePoints (0-${wScale}): Multi-branch chains or high-volume sites with enough active hands-on workers to justify a 1–2 day deployment.
 3. decisionSpeedPoints (0-${wSpeed}): Founder-led, owner-operated, or regional chains where one person can approve quickly. Penalize slow corporate conglomerates/OEMs.
-4. contactVerifPoints (0-${wContact}): Verified decision-maker found on LinkedIn or official website/Hunter (high if primary + email/backup verified; lower if phone-only or unverified).`;
+4. contactVerifPoints (0-${wContact}): Verified decision-maker found on LinkedIn or official website / ZeroBounce (high if primary + email/backup verified; lower if phone-only or unverified).`;
 
   const prompt = `Evaluate this real business for Human Archive:
 Company Name: ${input.companyName}

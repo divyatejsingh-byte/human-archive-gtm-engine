@@ -6,7 +6,7 @@ export interface ApiStatus {
   gemini: string;
   nativeEmail?: string;
   emailDiscoveryMode?: string;
-  hunter: string;
+  zerobounce: string;
   resend: string;
   linkedin: string;
   safeDemoMode: boolean;
@@ -15,7 +15,7 @@ export interface ApiStatus {
   demoWhatsappNumber?: string;
   authEnabled?: boolean;
   daily?: { emailsToday: number; emailCap: number; dmsToday: number; dmCap: number };
-  usage?: { serperCreditsToday: number; hunterCreditsToday: number };
+  usage?: { serperCreditsToday: number; zerobounceCreditsToday: number };
 }
 
 export type Mode = "live" | "demo";
@@ -71,9 +71,9 @@ export default function TopBar({
             note: "Active (Zero Credit)",
           },
           {
-            name: "Hunter.io (Optional)",
-            on: status.hunter === "live",
-            note: status.hunter === "live" ? "Fallback active" : "Optional (off)",
+            name: "ZeroBounce Email Verifier",
+            on: status.zerobounce === "live",
+            note: status.zerobounce === "live" ? "Ready" : "Not set up",
           },
           {
             name: "Email sender",

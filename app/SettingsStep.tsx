@@ -8,7 +8,6 @@ function friendlyHealthLabel(item: IntegrationHealthItem) {
   if (item.status === "Connected (Verified)") return { cls: "pill-ok", text: "Connected" };
   if (item.status === "Configured (Untested)") return { cls: "pill-brand", text: "Ready — click to test" };
   if (item.status === "Degraded / Error") return { cls: "pill-bad", text: "Needs attention" };
-  if (item.provider === "hunter") return { cls: "pill-neutral", text: "Optional fallback" };
   return { cls: "pill-warn", text: "Not set up yet" };
 }
 
@@ -20,8 +19,8 @@ function friendlyProviderName(item: IntegrationHealthItem) {
       return "Native Email Scraper + DNS MX (Active — Zero Credit)";
     case "serper":
       return "Google Search & Maps (Serper)";
-    case "hunter":
-      return "Hunter.io (Optional Secondary Source)";
+    case "zerobounce":
+      return "ZeroBounce Email Verifier (SMTP)";
     case "gemini":
       return "Summaries & Drafting Helper (Gemini)";
     case "resend":
@@ -189,11 +188,9 @@ export default function SettingsStep({
                   <span className="text-[11.5px] text-slate-500">
                     {item.provider === "native_email"
                       ? "Active — Zero credit"
-                      : item.provider === "hunter" && !item.configured
-                        ? "Optional secondary source"
-                        : item.configured
-                          ? "Key configured"
-                          : "Not configured"}
+                      : item.configured
+                        ? "Key configured"
+                        : "Not configured"}
                   </span>
                   <button
                     type="button"

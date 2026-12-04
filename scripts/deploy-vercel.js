@@ -23,7 +23,7 @@ for (const line of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
   const m = line.match(/^([A-Z][A-Z0-9_]*)=(.*)$/);
   if (m && m[2].trim()) env[m[1]] = m[2].trim().replace(/^"(.*)"$/, "$1");
 }
-const required = ["DATABASE_URL", "AUTH_ALLOWED_EMAILS", "AUTH_PASSWORD", "AUTH_SECRET", "CRON_SECRET", "GEMINI_API_KEY", "HUNTER_API_KEY", "SERPER_API_KEY"];
+const required = ["DATABASE_URL", "AUTH_ALLOWED_EMAILS", "AUTH_PASSWORD", "AUTH_SECRET", "CRON_SECRET", "GEMINI_API_KEY", "ZEROBOUNCE_API_KEY", "SERPER_API_KEY"];
 const missing = required.filter((k) => !env[k]);
 if (missing.length) fail("vercel.env is missing or has empty values for: " + missing.join(", "));
 if (!/^postgres(ql)?:\/\//i.test(env.DATABASE_URL)) fail("DATABASE_URL must start with postgresql:// (a Neon/Supabase connection string).");
